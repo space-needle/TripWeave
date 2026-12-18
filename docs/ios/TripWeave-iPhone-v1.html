@@ -1,0 +1,107 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TripWeave · iPhone v1 설계</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:990px;padding:5vw 5%;background:#f7f6f0;color:#173633;font:16px/1.75 -apple-system,BlinkMacSystemFont,sans-serif;word-break:keep-all;overflow-wrap:anywhere}h1,h2,h3{line-height:1.35;letter-spacing:-.04em}h1{font-size:clamp(34px,6vw,58px);margin:18px 0}h2{margin-top:48px;border-top:1px solid #b8c6bd;padding-top:24px}h3{margin:26px 0 6px}p{margin:7px 0 16px}small,a,b{color:#086b62}small{font-weight:650;letter-spacing:.06em}table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;border-bottom:1px solid #d2dcd4;padding:12px 8px}th{background:#e2ece5}td:first-child{width:22%;font-weight:650}li{margin-bottom:10px}ol,ul{padding-left:22px}section{display:flex;gap:6%;align-items:center;flex-wrap:wrap;background:#143936;color:white;padding:28px;border-radius:24px;margin-top:26px}article{flex:1;min-width:200px}section small{color:#9fdfcd}aside{width:270px;max-width:100%;margin:auto;border-radius:30px;background:#faf9f4;color:#143936;overflow:hidden;padding:16px;text-align:center}button{cursor:pointer;border:0;border-radius:18px;background:#dceae4;padding:9px;color:#163834;font-weight:bold;margin:2px}button:hover,button.active{background:#ffc482}svg{display:block;width:100%;border-radius:14px;background:#dce6cf;margin:12px 0}#status{font-size:13px;margin:10px 0}#heading{font-size:18px;font-weight:700}code{font-size:13px}details{margin:18px 0}summary{cursor:pointer;font-weight:bold}@media print{body{padding:0;background:white;font-size:11pt}section,tr,li{break-inside:avoid}h2,h3{break-after:avoid}section{color:#173633}button{display:none}}
+</style>
+<small>TRIPWEAVE　 /　 IPHONE　・　 V1 설계안　 /　 기준 ba1a2ab</small>
+<h1>사진을 열면 여행이 보인다</h1>
+<p>첫 실행에서 사진 접근을 허용하면 여행 목록이 만들어진다. 한 여행을 열어 지도에서 방문지를 둘러보고, 그날의 사진을 슬라이드쇼로 이어 본다. 로그인과 업로드 없이 이 과정을 마치는 것이 v1의 목표다.</p>
+<section><aside>
+<button id="map">지도</button><button id="show">슬라이드쇼</button>
+<div id="status" aria-live="polite"></div><div id="heading"></div>
+<svg viewBox="0 0 240 230" role="img" aria-label="여행 경로와 사진을 나타내는 예시 그림">
+<g id="route"><path fill="#8ecad6" d="M0 185 Q85 95 143 153 T240 80V230H0Z"/><path stroke="#fff" stroke-width="6" fill="none" d="M-5 30L135 140L235 25M32 0L83 180M0 114L240 53M180 0L138 132"/>
+<path id="line" stroke="#096a61" stroke-width="3" stroke-dasharray="5 3" fill="none" d="M42 115L133 79L199 105"/>
+<g id="pins"></g></g>
+<g id="photo"><rect width="240" height="230" fill="#f8c796"/><circle cx="165" cy="82" r="31" fill="#fff3cb"/><path fill="#557e75" d="M0 155L86 70L147 145L213 101L240 130V230H0Z"/><path fill="#397f8b" d="M0 158H240V230H0Z"/><path stroke="#ffdcaa" stroke-width="4" d="M130 170h58m-47 10h40m-55 12h62"/></g></svg>
+<div id="caption"></div><div id="actions"></div></aside>
+<article><small>동작 예시　 /　 가상 데이터</small><h3>지도에서 고른 장소부터 재생</h3><p>방문지 버튼을 누르고 슬라이드쇼로 전환해 보자. 사진이 보일 때 지도로 돌아오면 해당 방문지가 선택된다. ‘전체’에서 시작하면 여행 소개부터 재생된다.</p><p>예시는 이틀간의 세 방문지와 각 한 장의 사진으로 구성했다. 지도와 사진은 도식이며 위치와 사진 보관함에 접근하지 않는다.</p></article></section>
+<script>
+const el=id=>document.getElementById(id), names=['협재해변','금오름','성산일출봉'], pts=[[42,115],[133,79],[199,105]], scenes=[['여행 전체',-1],['첫째 날',0],['방문지',0],['사진',0],['방문지',1],['사진',1],['둘째 날',2],['방문지',2],['사진',2]];
+let i=0,playing=false,slide=false,timer;
+function go(n){i=(n+9)%9;render()}
+function mode(v){slide=v;playing=v;render()}
+el('map').onclick=()=>mode(false);el('show').onclick=()=>mode(true);
+function render(){clearTimeout(timer);let [kind,k]=scenes[i],photo=slide&&kind==='사진',day=kind.endsWith('날'),selected=day?-1:k;
+el('map').className=slide?'':'active';el('show').className=slide?'active':'';
+el('heading').textContent=k<0?'제주에서 보낸 이틀':day?kind:names[k];
+el('status').textContent=slide?(i+1)+' / 9　'+kind+' · '+(photo?5:3)+'초':'제주　 /　 5월 12일 – 13일';
+el('caption').textContent=k<0?'2일 · 방문지 3곳':day?(k===0?'협재해변 → 금오름':'성산일출봉'):(k===2?'5월 13일':'5월 12일')+' · '+['10:30','17:10','06:20'][k];
+el('route').style.display=photo?'none':'';el('photo').style.display=photo?'':'none';el('photo').style.filter='hue-rotate('+k*35+'deg)';
+el('line').style.display=k<0||k===2?'none':'';el('line').setAttribute('d','M42 115L133 79');
+el('pins').innerHTML=pts.map(([x,y],j)=>k>=0&&(j===2)!==(k===2)?'':'<circle cx="'+x+'" cy="'+y+'" r="15" fill="'+(selected===j?'#be5025':'#145951')+'"/><text text-anchor="middle" x="'+x+'" y="'+(y+5)+'" fill="white">'+(k<0?(j===2?'D2':'D1'):j+1)+'</text>').join('');
+if(k<0)el('pins').firstElementChild.nextElementSibling.textContent='D1';
+if(k<0){el('pins').children[2].remove();el('pins').children[2].remove()}
+el('actions').replaceChildren();function add(label,fn){let b=document.createElement('button');b.textContent=label;b.onclick=fn;el('actions').append(b)}
+if(slide){add('이전',()=>go(i-1));add(playing?'일시정지':'재생',()=>{playing=!playing;render()});add('다음',()=>go(i+1));if(playing)timer=setTimeout(()=>go(i+1),photo?5000:3000)}
+else{add('전체',()=>go(0));names.forEach((n,j)=>add(n,()=>go([2,4,7][j])))}}render()
+</script>
+<h2>01　웹에서 이어갈 경험</h2>
+<table><tr><th>기능</th><th>웹 코드에서 확인한 동작</th><th>아이폰 설계</th></tr>
+<tr><td>여행 시작</td><td>재구성 함수는 이미 정해진 여행 ID를 받는다.</td><td>보관함에서 여행 경계를 먼저 찾는다. 이후 각 여행을 재구성한다.</td></tr>
+<tr><td>지도 탐색</td><td>여행·날짜·방문지·순간별로 범위를 바꾸고, 사용자가 지도를 움직이면 자동 추적을 멈춘다.</td><td>MapKit 지도와 하단 사진 띠를 쓴다. ‘따라가기’로 선택한 사진에 다시 맞춘다.</td></tr>
+<tr><td>재생</td><td>지도 안의 시간순 재생과 별도 전체 화면 슬라이드쇼가 있다.</td><td>지도 재생은 사진 띠를 넘긴다. 전체 화면에서는 지도 장면과 사진을 교대로 보여 준다.</td></tr>
+<tr><td>이미지</td><td>공개 스토리는 배포용 이미지를 사용한다.</td><td>PhotoKit에 화면 크기에 맞는 이미지를 요청한다. 앱에 원본 사본을 만들지 않는다.</td></tr>
+<tr><td>편집</td><td>재구성 시 수동 보정과 잠긴 방문지를 보호한다.</td><td>제목·설명, 사진 포함·제외, 순서, 표지 선택을 자동 결과와 별도로 저장한다.</td></tr></table>
+<p>v1은 개인용 사진 스토리에 집중한다. 웹의 초대·공동 편집·기여자 필터·공개 링크·계정·서버 동기화, AI 여행기, 별도 스크롤 감상 모드는 제외한다. 동영상은 후속 범위로 두고 Live Photo는 정지 이미지로 취급하는 안이다.</p>
+<h2>02　첫 실행부터 감상까지</h2>
+<h3>사진 접근 → 여행 목록</h3>
+<p>“촬영 시간과 위치로 여행을 찾습니다. 사진은 TripWeave 서버로 전송되지 않습니다.”라는 안내 뒤 사진 읽기 권한을 요청한다. 현재 위치 권한은 요청하지 않는다. 전체 허용이 기본 목표이며 제한 허용 시 선택된 사진만 분석하고 ‘사진 더 선택’을 제공한다. 거부 시 예시 여행과 설정 이동을 보여 준다.</p>
+<p>최근 여행부터 표지, 장소, 기간, 전체 사진 수를 표시한다. ‘여행 찾는 중’과 ‘하이라이트 고르는 중’을 구분한다. 분석 중에도 완성된 날짜는 탐색할 수 있다. 후보가 없으면 GPS 부족과 사진 접근 범위를 설명하고, 사진을 직접 골라 여행으로 묶을 수 있게 한다.</p>
+<h3>여행 상세 → 지도</h3>
+<p>상단에 여행 제목과 편집, 그 아래 전체·날짜 선택기를 둔다. 지도에는 전체 보기에서 날짜별 대표 지점, 날짜 보기에서 순번과 연결선을 표시한다. 가까운 마커는 축소 시 묶고 확대하면 방문 순으로 펼친다. 연결선은 촬영지 간 순서이며 실제 이동 경로로 표시하지 않는다.</p>
+<p>마커를 누르면 하단에 장소·시각·사진 띠가 열린다. 사진을 좌우로 넘기면 선택과 마커가 함께 바뀐다. ‘하이라이트 / 전체 사진’은 같은 여행의 필터다. 위치 없는 사진도 날짜별 사진 띠에서 볼 수 있으며 가짜 핀을 만들지 않는다.</p>
+<h3>슬라이드쇼 → 지도 복귀</h3>
+<p>전체 지도 3초 → 하루 지도 3초 → 방문지 강조 3초 → 사진마다 5초 → 다음 방문지 또는 다음 날. 전체 지도에는 날짜 마커만 표시한다. 필터 적용 후 빈 방문지·날짜는 건너뛴다. 위치가 없는 묶음에는 장소 지도 대신 날짜와 시각을 표시한다.</p>
+<p>기본은 하이라이트다. 전체 사진에서 시작하면 그 필터를 유지한다. 특정 사진에서 시작하면 해당 사진부터 재생한다. 탭으로 제어기를 열고 좌우 스와이프로 이동한다. 웹처럼 마지막에서 처음으로 순환한다. 화면 잠금과 앱 이탈 시 멈추며 동작 줄이기 설정에서는 수동 넘김으로 시작한다.</p>
+<p>두 화면이 여행·날짜·방문지·순간·사진 ID와 필터를 공유한다. 지도 장면에서 닫으면 그 범위로, 사진에서 닫으면 그 사진으로 돌아간다. 재생 중 새 분석 결과는 종료 후 반영하되 삭제와 권한 철회는 즉시 적용한다.</p>
+<h2>03　여행을 발견하는 규칙</h2>
+<p><b>새로 제안하는 초기값이다.</b> 웹의 방문지 판정과 분리해 검증한다. 사진만으로 집이나 여행 목적을 단정하지 않는다. 사용자는 잘못 잡힌 후보를 ‘여행 아님’으로 숨기거나 기간을 조정할 수 있다.</p>
+<ol>
+<li><b>생활권 추정.</b> 각 촬영일 전후 90일의 GPS를 약 2km 격자로 묶고 인접 칸을 합친다. 사진 수 대신 방문한 날짜 수를 센다. 4개 이상의 서로 다른 주에 걸쳐 8일 이상 관찰한 곳을 반복 방문지로 둔다. 여러 생활권과 이사를 허용한다.</li>
+<li><b>후보 생성.</b> 반복 방문지 모두에서 30km 이상 떨어진 사진부터 시작한다. 생활권 10km 안으로 돌아온 기록이 있으면 직전 외부 사진에서 닫는다. 외부 사진 사이가 48시간 넘게 비면 별도 후보로 두고 경계 확인을 제안한다. 마지막 사진 뒤 귀가 증거가 없으면 열린 후보로 유지한다.</li>
+<li><b>당일치기와 불확실성.</b> 외부 사진이 3장 이상이고 첫 촬영부터 3시간 이상이거나 현지 여행일이 바뀌면 자동 표시한다. 생활권 근거가 부족하면 멀리 떨어진 촬영 묶음을 ‘여행 후보’로만 제시한다. GPS가 전혀 없으면 수동 선택으로 전환한다. 스크린샷과 숨김 사진은 자동 후보에서 제외한다.</li>
+<li><b>수정 반영.</b> 홈에서 ‘여행 아님’을 누르면 같은 사진 묶음을 다시 추천하지 않는다. 숨김 목록에서 복구할 수 있다. 기간 변경 시 추가·제외될 사진 수를 먼저 보여 준다. 여행 삭제는 앱의 구성만 지우며 사진 앱의 원본은 유지한다.</li>
+</ol>
+<p>예를 들어 토요일 09시 생활권, 11~17시 75km 밖에서 12장, 20시 생활권이라면 11~17시의 당일 여행 한 건이다. 매주 같은 장소에 출근한 기록이 충분하다면 반복 방문지로 분류한다. 사진이 드문 장기 여행과 장거리 통근은 별도 검증 대상이다.</p>
+<h3>여행 안의 하루와 방문지</h3>
+<p>웹 문서에는 v1으로 적혀 있지만 실행 코드의 <code>reconstruction_v2</code>를 기준으로 삼는다. 시간은 UTC 순으로 정렬하고 촬영지 현지 시각에서 4시간을 뺀 날짜로 하루를 나눈다. 촬영 당시 오프셋을 얻을 수 있으면 우선하고, 없으면 좌표 기반 오프라인 시간대 자료를 사용한다. 둘 다 없으면 추정 날짜라고 표시하고 시간 자체가 없으면 확인함으로 보낸다.</p>
+<p>방문지 분리 기준은 중심에서 150m 초과, 지름 300m 초과, 간격 60분 초과 또는 추정 속도 160km/h 초과다. 한 방문지 안에서 15분 넘게 끊기면 새 순간으로 나눈다. GPS 누락은 앞뒤 각각 30분 이내이고 양쪽이 같은 방문지이며 위치 신뢰도가 각각 0.8 이상일 때만 그곳에 묶는다. 원본 좌표는 바꾸지 않는다.</p>
+<h3>하이라이트와 편집</h3>
+<p>먼저 순간별 첫 사진으로 임시 표지를 만든다. 기기에 있는 축소 이미지로 같은 순간의 인접 사진을 비교한다. Vision 특징값으로 비슷한 사진을 묶고 흔들림·노출·즐겨찾기 여부로 대표를 고른다. 각 방문지에서 한 장씩 우선 배정하고, 남은 장면은 시간대가 고르게 분포하도록 하루 12장까지 추가한다. 방문지가 12곳을 넘으면 방문지 대표를 우선한다.</p>
+<p>사용자가 고른 사진과 표지는 자동 선별보다 우선한다. ‘스토리에서 제외’는 전체 사진에서 복구할 수 있다. 순서 변경은 방문지 안에서 허용하고 날짜와 방문지는 촬영 순서를 유지하는 안이다. 자동으로 묶인 유사 사진은 펼쳐서 교체할 수 있다.</p>
+<h2>04　아이폰 내부 구조</h2>
+<p>SwiftUI와 MapKit, PhotoKit, Vision, 로컬 SQLite를 제안한다. 웹의 TypeScript와 Python에서 규칙과 테스트 사례를 가져와 Swift로 구현한다. 여행 판정 모듈은 사진 앱이나 지도 API를 직접 호출하지 않는다.</p>
+<table><tr><th>저장 단위</th><th>핵심 데이터와 책임</th></tr>
+<tr><td>PhotoIndex</td><td>기기 내 사진 ID, 촬영 시각, 위치, 변경일, 접근 여부, 특징 계산 버전. 촬영 시각에 인덱스를 둔다.</td></tr>
+<tr><td>Trip / Day / Stop / Moment</td><td>앱 UUID, 부모 ID, 시간 범위, 순서, 대표 위치, 판정 근거와 신뢰도, 알고리즘 버전. 사진 소속은 별도 연결표에 저장한다.</td></tr>
+<tr><td>StoryEdit</td><td>여행 UUID와 사진 ID에 연결한 수동 제목·설명·표지·포함 여부·순서. 자동 생성한 방문지 ID만으로 편집을 식별하지 않는다.</td></tr>
+<tr><td>ScanState</td><td>변경 토큰, 초기 스캔 진행 위치, 다시 계산할 구간과 작업 상태. 같은 사진 ID의 중복 입력은 갱신으로 처리한다.</td></tr>
+<tr><td>StorySnapshot</td><td>지도와 슬라이드쇼가 함께 읽는 불변 버전. 사진 원본 대신 참조와 장면 순서만 보유한다.</td></tr></table>
+<p>향후 웹 동기화를 위해 앱 UUID와 기기 내 사진 ID를 분리한다. 기기 ID는 다른 기기의 식별자로 사용하지 않는다. 외부 전송 형식과 계정 연결은 v1에서 구현하지 않는다.</p>
+<h3>전체 스캔 한 번, 변경분은 계속</h3>
+<ol><li>첫 스캔 직전의 PhotoKit 변경 토큰을 기록한다. 메타데이터를 묶음 단위로 저장하고 중단되면 이어서 처리한다. 초기 스캔 도중 들어온 변경도 시작 토큰부터 다시 읽는다.</li>
+<li>앱 활성화 시 저장된 토큰 이후의 추가·수정·삭제를 조회한다. 실행 중에는 보관함 변경 알림을 갱신 신호로 쓴다. 백그라운드 실행을 전제로 하지 않는다.</li>
+<li>추가와 삭제는 해당 촬영일, 시간·위치 수정은 변경 전후 날짜 모두를 갱신한다. 생활권에 영향이 있으면 앞뒤 90일의 판정을 다시 비교하고 여행 경계가 안정될 때까지 이웃 구간을 확장한다. 이미지 내용만 바뀌면 해당 순간의 선별만 다시 한다.</li>
+<li>메타데이터와 재처리 대기열, 변경 토큰을 한 트랜잭션으로 기록한다. 계산이 끝나면 새 버전을 한 번에 교체한다. 토큰 만료와 권한 변경 시 접근 가능한 ID와 변경일을 전체 대조하고 바뀐 항목만 분석한다.</li>
+<li>기존 여행과 사진이 가장 많이 겹치는 새 후보를 일대일로 연결해 UUID를 유지한다. 편집한 여행이 합쳐지거나 갈라지면 기존 편집을 보존하고 확인 전까지 자동 대체하지 않는다. 선택 사진이 사라지면 같은 방문지의 다음 사진, 날짜, 전체 순으로 돌아간다.</li></ol>
+<h3>네트워크와 개인정보</h3>
+<p>기본 분석은 이미지 요청의 <code>isNetworkAccessAllowed</code>를 끈다. iCloud에만 원본이 있어도 읽을 수 있는 메타데이터로 여행을 찾고, 기기에 없는 사진은 ‘다운로드 필요’로 표시한다. 사용자가 선택한 경우에만 사진 앱을 통해 내려받는다. 재생 시 누락 항목은 건너뛰고 모두 누락되면 다운로드 안내를 표시한다.</p>
+<p>지도와 장소명 조회 과정에서 지도 범위나 좌표가 Apple에 전달될 수 있다. 첫 조회 전에 알리고 설정에서 온라인 지도를 끌 수 있게 한다. 끈 경우 네트워크 지도 호출 없이 날짜·방문 순서와 상대 위치를 그린 경로도를 제공한다. 장소명은 방문지 단위로 캐시한다.</p>
+<p>로컬 DB에 파일 보호를 적용하고 앱의 분석 DB와 캐시는 클라우드 백업에서 제외한다. 앱 삭제 시 편집도 사라진다는 안내를 제공한다. 권한이 줄면 접근 불가 사진을 즉시 숨기고 해당 좌표·특징값·미리보기를 제거한다. ‘분석 데이터 초기화’는 확인 후 앱 데이터만 삭제한다.</p>
+<h2>05　개발 순서와 출시 판단</h2>
+<table><tr><th>단계</th><th>완료 기준</th></tr>
+<tr><td>1 · 감상</td><td>고정된 여행 샘플로 웹과 장면 순서·시간을 대조한다. 지도 이동 후 자동 추적 중단, 사진에서 지도 복귀, 빈 날짜 생략을 확인한다.</td></tr>
+<tr><td>2 · 발견</td><td>실기기에서 권한별 첫 실행과 재시작을 검증한다. 당일 여행·통근·이사·날짜 변경선·야간 촬영·GPS 누락 사례별 기대 여행과 실제 결과를 비교한다.</td></tr>
+<tr><td>3 · 갱신</td><td>과거 사진 추가, 날짜 이동, 삭제, 토큰 만료, 스캔 중 종료 후 증분 결과가 새 전체 분석과 일치하고 중복 여행이 없어야 한다.</td></tr>
+<tr><td>4 · 편집과 선별</td><td>유사 사진 교체, 제목·설명·순서·제외 상태가 재분석 후에도 유지된다. 권한 철회 뒤 두 화면과 캐시에 사진이 남지 않아야 한다.</td></tr>
+<tr><td>5 · 실기기 검증</td><td>1만·5만 장에서 첫 후보까지 시간, 최대 메모리, 배터리, 재실행 시 다시 읽은 이미지 수를 기록한다. 무변경 재실행 시 분석용 이미지 요청 0건, 오프라인에서 로컬 사진 재생, 외부 사진 업로드 0건을 확인한다.</td></tr></table>
+<p><b>가장 먼저 검증할 가설</b>은 생활권과 여행의 경계다. 동의받은 표본에서 사용자가 직접 표시한 여행과 비교해 잘못 만든 여행 수, 놓친 여행 수, 잘못 나눈 날짜 수를 각각 기록한다. 거리와 시간 기준은 이 결과로 조정한다. 이 문서의 수치는 실측 결과가 아니다.</p>
+<h2>06　검토 근거</h2>
+<p>로컬 TripWeave 저장소의 ba1a2ab 기준 정적 검토. 아래 경로는 저장소 루트 기준이다.</p>
+<ul><li><code>apps/web/app/story-map-state.ts</code> — 선택 범위, 지도 제어권, 시간순 재생과 선택 복구</li>
+<li><code>apps/web/app/story-slideshow.ts</code> 43–178행 — 장면 모델, 필터, 재생 시간과 전체 지도</li>
+<li><code>apps/web/app/tripweave-app.tsx</code> — TripStoryExplorer, StoryMapCanvas, PublicStorySlideshow, SlideshowMapScene</li>
+<li><code>apps/web/__tests__/story-map-state.test.ts</code> 및 <code>story-slideshow.test.ts</code> — Swift 동작 비교에 사용할 테스트 사례</li>
+<li><code>services/backend/src/tripweave/adapters/reconstruction.py</code> — 버전과 임계값, increment_story, 잠긴 방문지 복구, 날짜·장소·순간 판정. <code>adapters/orm.py</code> — 하루 경계 기본값</li></ul>
+<p>Apple 자료　<a href="https://developer.apple.com/videos/play/wwdc2022/10132/">PhotoKit 변경 이력</a> · <a href="https://developer.apple.com/documentation/photos/phimagerequestoptions/isnetworkaccessallowed">iCloud 이미지 요청</a> · <a href="https://developer.apple.com/videos/play/wwdc2020/10641/">사진 접근 권한</a> · <a href="https://developer.apple.com/videos/play/wwdc2026/297/">Vision 이미지 유사도</a></p>
+</html>
