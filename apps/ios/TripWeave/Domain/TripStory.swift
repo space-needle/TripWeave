@@ -1,29 +1,32 @@
-struct StoryPoint: Equatable {
+struct StoryPoint: Equatable, Sendable {
   let latitude: Double
   let longitude: Double
 }
 
-struct StoryPhoto: Identifiable, Equatable {
+struct StoryPhoto: Identifiable, Equatable, Sendable {
   let id: String
   let caption: String
   let time: String
   var highlight = true
+  var source = Source.bundle
+
+  enum Source: Equatable, Sendable { case bundle, photoLibrary }
 }
 
-struct StoryStop: Identifiable, Equatable {
+struct StoryStop: Identifiable, Equatable, Sendable {
   let id: String
   let name: String
   let point: StoryPoint
   let photos: [StoryPhoto]
 }
 
-struct StoryDay: Identifiable, Equatable {
+struct StoryDay: Identifiable, Equatable, Sendable {
   let id: String
   let title: String
   let stops: [StoryStop]
 }
 
-enum StoryScene: Equatable {
+enum StoryScene: Equatable, Sendable {
   case overview
   case day(String)
   case stop(day: String, stop: String)

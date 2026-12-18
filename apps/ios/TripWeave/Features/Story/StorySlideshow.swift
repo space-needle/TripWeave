@@ -44,9 +44,8 @@ struct StorySlideshow: View {
 
       Group {
         if let photo = trip.photo(in: current) {
-          Image(photo.id)
-            .resizable()
-            .scaledToFit()
+          StoryPhotoImage(photo: photo, size: 1600, fit: true)
+            .id(photo.id)
             .accessibilityLabel(photo.caption)
         } else {
           StoryMap(days: trip.days, scene: current)

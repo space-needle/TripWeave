@@ -30,17 +30,19 @@ struct TripStoryView: View {
         .padding(.horizontal)
         .frame(minHeight: 180, maxHeight: .infinity)
 
-      Picker("사진 범위", selection: $highlightsOnly) {
-        Text("하이라이트").tag(true)
-        Text("전체 사진").tag(false)
-      }
-      .pickerStyle(.segmented)
-      .padding(.horizontal)
-      .onChange(of: highlightsOnly) {
-        if let photoID = selection.photoID, !photos.contains(where: { $0.photoID == photoID }),
-          let dayID = selection.dayID, let stopID = selection.stopID
-        {
-          selection = .stop(day: dayID, stop: stopID)
+      if trip.discovery == nil {
+        Picker("사진 범위", selection: $highlightsOnly) {
+          Text("하이라이트").tag(true)
+          Text("전체 사진").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .onChange(of: highlightsOnly) {
+          if let photoID = selection.photoID, !photos.contains(where: { $0.photoID == photoID }),
+            let dayID = selection.dayID, let stopID = selection.stopID
+          {
+            selection = .stop(day: dayID, stop: stopID)
+          }
         }
       }
 
@@ -101,13 +103,13 @@ struct TripStoryView: View {
       }
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {
-          HStack(spacing: 10) {
+          LazyHStack(spacing: 10) {
             ForEach(visiblePhotos, id: \.photoID) { scene in
               if let photo = trip.photo(in: scene) {
                 Button {
                   choose(scene)
                 } label: {
-                  Image(photo.id).resizable().scaledToFill()
+                  StoryPhotoImage(photo: photo)
                     .frame(width: 96, height: 64)
                     .clipShape(.rect(cornerRadius: 8))
                     .overlay {
@@ -117,7 +119,9 @@ struct TripStoryView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(photo.caption)
-                .accessibilityIdentifier("photo-\(photo.id)")
+                .accessibilityIdentifier(
+                  photo.source == .bundle ? "photo-\(photo.id)" : "library-photo"
+                )
                 .id(photo.id)
                 .accessibilityAddTraits(selection == scene ? .isSelected : [])
               }
@@ -131,7 +135,7 @@ struct TripStoryView: View {
         }
       }
       if let photo = trip.photo(in: selection) {
-        Text("\(photo.time) · \(photo.caption)")
+        Text(photo.source == .photoLibrary ? photo.caption : "\(photo.time) · \(photo.caption)")
           .font(.footnote)
           .padding(.horizontal)
           .accessibilityIdentifier("selected-photo-caption")
