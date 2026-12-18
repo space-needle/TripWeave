@@ -19,7 +19,10 @@ struct PhotoIndexStore: Sendable {
 
   private var file: URL { directory.appending(path: "snapshot-v1.json") }
 
-  private var draft: URL { directory.appending(path: "initial-scan-v1.json") }
+  private var legacyDraft: URL { directory.appending(path: "initial-scan-v1.json") }
+  private var batches: URL {
+    directory.appending(path: "initial-scan-v2", directoryHint: .isDirectory)
+  }
 
   private var storyEdits: URL { directory.appending(path: "story-edits-v1.json") }
 
@@ -36,12 +39,35 @@ struct PhotoIndexStore: Sendable {
   func load() throws -> PhotoIndex? { try read(PhotoIndex.self, at: file) }
 
   func loadDraft() throws -> [String: IndexedPhoto] {
-    try read([String: IndexedPhoto].self, at: draft) ?? [:]
+    var records = try read([String: IndexedPhoto].self, at: legacyDraft) ?? [:]
+    let files: [URL]
+    do {
+      files = try FileManager.default.contentsOfDirectory(
+        at: batches, includingPropertiesForKeys: nil)
+    } catch CocoaError.fileReadNoSuchFile {
+      return records
+    }
+    for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+    where file.pathExtension == "json" {
+      try Task.checkCancellation()
+      if let batch = try read([String: IndexedPhoto].self, at: file) {
+        records.merge(batch, uniquingKeysWith: { _, newer in newer })
+      }
+    }
+    return records
   }
 
-  func saveDraft(_ records: [String: IndexedPhoto]) throws { try write(records, to: draft) }
+  func saveDraftBatch(_ records: [String: IndexedPhoto], at offset: Int) throws {
+    let filename = String(format: "%012d.json", offset)
+    try write(records, to: batches.appending(path: filename))
+  }
+
   func save(_ index: PhotoIndex) throws { try write(index, to: file) }
-  func clearDraft() throws { try remove(draft) }
+
+  func clearDraft() throws {
+    try remove(batches)
+    try remove(legacyDraft)
+  }
 
   func purge() throws {
     try clearDraft()
@@ -59,7 +85,7 @@ struct PhotoIndexStore: Sendable {
 
   private func write(_ value: some Encodable, to url: URL) throws {
     try FileManager.default.createDirectory(
-      at: directory, withIntermediateDirectories: true,
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
       attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
     var folder = directory
     var values = URLResourceValues()

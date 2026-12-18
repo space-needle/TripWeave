@@ -12,39 +12,61 @@ struct PhotoIndex: Codable, Sendable {
   var photos: [String: IndexedPhoto] = [:]
   var trips: [Trip] = []
 
+  @discardableResult
   mutating func update(
     with replacements: [String: IndexedPhoto], removing removed: Set<String>, calendar: Calendar
-  ) {
-    var affected: [ClosedRange<Date>] = []
-    for id in removed.union(replacements.keys) {
-      let before = photos[id]?.capture
-      let after = replacements[id]?.capture
-      photos[id] = replacements[id]
-      guard before != after else { continue }
+  ) -> Bool {
+    let zone = calendar.timeZone.identifier
+    let rebuildAll = timeZone != zone
+    if timeZone == nil && photos.isEmpty {
+      photos = replacements
+      trips = TripDiscovery(calendar: calendar).discover(photos.values.compactMap(\.capture))
+      timeZone = zone
+      return true
+    }
+
+    var changedDays = Set<Date>()
+    var changedPhotos = Set<Date>()
+    var contentChanged = rebuildAll
+    func mark(_ before: Capture?, _ after: Capture?) {
+      guard !rebuildAll, before != after else { return }
       let geographyChanged = before?.timestamp != after?.timestamp || before?.point != after?.point
-      for date in [before, after].compactMap({ capture in
-        capture?.point == nil ? nil : capture?.timestamp
-      }) {
+      for capture in [before, after].compactMap({ $0 }) where capture.point != nil {
         if geographyChanged {
-          let start = calendar.startOfDay(for: date)
-          let lower =
-            calendar.date(byAdding: .day, value: -TripDiscovery.historyDays, to: start) ?? start
-          let upper =
-            calendar.date(byAdding: .day, value: TripDiscovery.historyDays + 1, to: start) ?? start
-          affected.append(lower...upper)
+          changedDays.insert(calendar.startOfDay(for: capture.timestamp))
         } else {
-          affected.append(date...date)
+          changedPhotos.insert(capture.timestamp)
         }
       }
     }
 
-    let zoneChanged = timeZone != calendar.timeZone.identifier
-    if zoneChanged || !affected.isEmpty {
+    for (id, record) in replacements where photos[id] != record {
+      mark(photos[id]?.capture, record.capture)
+      photos[id] = record
+      contentChanged = true
+    }
+    for id in removed where replacements[id] == nil {
+      if let previous = photos.removeValue(forKey: id) {
+        mark(previous.capture, nil)
+        contentChanged = true
+      }
+    }
+
+    if rebuildAll || !changedDays.isEmpty || !changedPhotos.isEmpty {
+      let ranges =
+        changedDays.map { start in
+          let lower =
+            calendar.date(byAdding: .day, value: -TripDiscovery.historyDays, to: start) ?? start
+          let upper =
+            calendar.date(byAdding: .day, value: TripDiscovery.historyDays + 1, to: start) ?? start
+          return lower...upper
+        } + changedPhotos.map { $0...$0 }
       trips = TripDiscovery(calendar: calendar).discover(
         photos.values.compactMap(\.capture), previous: trips,
-        affected: zoneChanged ? nil : Self.merge(affected))
+        affected: rebuildAll ? nil : Self.merge(ranges))
     }
-    timeZone = calendar.timeZone.identifier
+    timeZone = zone
+    return contentChanged
   }
 
   private static func merge(_ ranges: [ClosedRange<Date>]) -> [ClosedRange<Date>] {

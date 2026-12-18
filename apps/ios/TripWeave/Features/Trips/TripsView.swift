@@ -192,10 +192,22 @@ struct TripsView: View {
   }
 
   private func tripLink(_ base: Trip) -> some View {
-    let trip = display(base)
-    return NavigationLink(value: trip.id) {
+    let edit = edits[base.id]
+    let selection = highlights[base.id]
+    let preferred = edit?.coverID ?? selection?.coverID
+    let candidates = base.days.lazy.flatMap { $0.stops.lazy.flatMap(\.photos) }
+    let photo =
+      candidates.first { $0.id == preferred && edit?.choices[$0.id] != .exclude }
+      ?? candidates.first {
+        edit?.choices[$0.id] != .exclude
+          && (edit?.choices[$0.id] == .include
+            || (selection?.selected.contains($0.id) ?? $0.highlight))
+      }
+      ?? candidates.first { edit?.choices[$0.id] != .exclude }
+    let title = edit.flatMap { $0.title.isEmpty ? nil : $0.title } ?? base.title
+    return NavigationLink(value: base.id) {
       VStack(alignment: .leading, spacing: 8) {
-        if let photo = trip.coverPhoto {
+        if let photo {
           GeometryReader { proxy in
             StoryPhotoImage(photo: photo, size: 800)
               .frame(width: proxy.size.width, height: proxy.size.height)
@@ -205,22 +217,24 @@ struct TripsView: View {
           .clipShape(.rect(cornerRadius: 14))
           .accessibilityHidden(true)
         }
-        Text(trip.title).font(.title3.bold())
-        if let first = trip.days.first, let last = trip.days.last {
+        Text(title).font(.title3.bold())
+        if let first = base.days.first, let last = base.days.last {
           Text(first.title == last.title ? first.title : "\(first.title) – \(last.title)")
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
-        if trip.discovery != nil {
-          Text("여행 사진 \(trip.photoIDs.count)장").font(.footnote).foregroundStyle(.secondary)
+        if base.discovery != nil {
+          Text(
+            "여행 사진 \(base.days.reduce(0) { count, day in count + day.stops.reduce(0) { $0 + $1.photos.count } })장"
+          ).font(.footnote).foregroundStyle(.secondary)
         }
-        if trip.discovery?.confidence == .insufficientHistory {
+        if base.discovery?.confidence == .insufficientHistory {
           Text("생활권 정보가 부족한 후보").font(.footnote).foregroundStyle(.secondary)
         }
       }
       .padding(.vertical, 8)
     }
-    .accessibilityIdentifier(trip.discovery == nil ? "open-trip" : "open-discovered-trip")
+    .accessibilityIdentifier(base.discovery == nil ? "open-trip" : "open-discovered-trip")
   }
 
   private func autoHighlights(for trip: Trip) -> StoryHighlights? {
@@ -267,7 +281,7 @@ struct TripsView: View {
   }
 
   private func pruneInaccessibleReferences() {
-    guard editsLoaded else { return }
+    guard editsLoaded, !edits.isEmpty else { return }
     let allowed = visiblePhotoIDs.union(model.trips.flatMap(\.photoIDs))
     var next = edits.mapValues { edit in
       var safe = edit

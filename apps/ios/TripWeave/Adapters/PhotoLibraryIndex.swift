@@ -9,6 +9,7 @@ actor PhotoLibraryIndex {
 
   private let store: PhotoIndexStore
   private var index: PhotoIndex?
+  private var visiblePhotoIDs: Set<String> = []
 
   init(store: PhotoIndexStore) { self.store = store }
 
@@ -17,6 +18,7 @@ actor PhotoLibraryIndex {
     let access = PhotoLibrary.access
     guard access.canRead else {
       index = nil
+      visiblePhotoIDs = []
       try store.purge()
       return Result(trips: [], visiblePhotoIDs: [])
     }
@@ -37,11 +39,11 @@ actor PhotoLibraryIndex {
       // A token sampled before enumeration leaves subsequent edits available for replay.
       let baseline = library.currentChangeToken
       let resume = try cached == nil ? store.loadDraft() : next.photos
-      let fresh = try reconcileVisiblePhotos(from: resume) { records in
-        guard cached == nil else { return }
+      let fresh = try reconcileVisiblePhotos(from: resume, checkpoints: cached == nil) {
+        records, offset in
         try Task.checkCancellation()
         guard access == PhotoLibrary.access else { throw CancellationError() }
-        try store.saveDraft(records)
+        try store.saveDraftBatch(records, at: offset)
       }
       var deltaFromScan = Changes(
         replacements: fresh, removed: Set(next.photos.keys).subtracting(fresh.keys), token: baseline
@@ -58,11 +60,8 @@ actor PhotoLibraryIndex {
 
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = .current
-    let contentChanged =
-      delta.removed.contains { next.photos[$0] != nil }
-      || delta.replacements.contains { next.photos[$0.key] != $0.value }
-      || next.timeZone != calendar.timeZone.identifier
-    next.update(with: delta.replacements, removing: delta.removed, calendar: calendar)
+    let contentChanged = next.update(
+      with: delta.replacements, removing: delta.removed, calendar: calendar)
     if let token = delta.token, !limited {
       next.cursor = try NSKeyedArchiver.archivedData(
         withRootObject: token, requiringSecureCoding: true)
@@ -78,9 +77,15 @@ actor PhotoLibraryIndex {
     {
       try store.save(next)
     }
-    if cached == nil || reconcile || limited != cached?.limited { try store.clearDraft() }
+    if index == nil || reconcile || limited != cached?.limited { try store.clearDraft() }
+    if index == nil {
+      visiblePhotoIDs = Set(next.photos.keys)
+    } else if contentChanged {
+      for id in delta.removed where next.photos[id] == nil { visiblePhotoIDs.remove(id) }
+      visiblePhotoIDs.formUnion(delta.replacements.keys)
+    }
     index = next
-    return Result(trips: next.trips, visiblePhotoIDs: Set(next.photos.keys))
+    return Result(trips: next.trips, visiblePhotoIDs: visiblePhotoIDs)
   }
 
   private struct Changes {
@@ -107,37 +112,57 @@ actor PhotoLibraryIndex {
     }
     let results = PHAsset.fetchAssets(withLocalIdentifiers: Array(identifiers), options: nil)
     var records: [String: IndexedPhoto] = [:]
-    for i in 0..<results.count {
+    records.reserveCapacity(results.count)
+    for lower in stride(from: 0, to: results.count, by: 512) {
       try Task.checkCancellation()
-      let asset = results.object(at: i)
-      guard asset.mediaType == .image, !asset.isHidden else { continue }
-      records[asset.localIdentifier] = record(asset)
+      autoreleasepool {
+        for i in lower..<min(lower + 512, results.count) {
+          let asset = results.object(at: i)
+          guard asset.mediaType == .image, !asset.isHidden else { continue }
+          records[asset.localIdentifier] = record(asset)
+        }
+      }
     }
     return Changes(
       replacements: records, removed: identifiers.subtracting(records.keys), token: latest)
   }
 
   private func reconcileVisiblePhotos(
-    from previous: [String: IndexedPhoto], checkpoint: ([String: IndexedPhoto]) throws -> Void
-  ) throws -> [String:
-    IndexedPhoto]
-  {
+    from previous: [String: IndexedPhoto], checkpoints: Bool,
+    checkpoint: ([String: IndexedPhoto], Int) throws -> Void
+  ) throws -> [String: IndexedPhoto] {
     let options = PHFetchOptions()
     options.includeHiddenAssets = false
     let results = PHAsset.fetchAssets(with: .image, options: options)
     var records: [String: IndexedPhoto] = [:]
-    for i in 0..<results.count {
+    records.reserveCapacity(results.count)
+    let checkpointSize = 4096
+    var batch: [String: IndexedPhoto] = [:]
+    if checkpoints { batch.reserveCapacity(checkpointSize) }
+
+    for lower in stride(from: 0, to: results.count, by: 512) {
       try Task.checkCancellation()
-      let asset = results.object(at: i)
-      let id = asset.localIdentifier
-      if let cached = previous[id], let modified = asset.modificationDate,
-        cached.modified == modified
-      {
-        records[id] = cached
-      } else {
-        records[id] = record(asset)
+      let upper = min(lower + 512, results.count)
+      autoreleasepool {
+        for i in lower..<upper {
+          let asset = results.object(at: i)
+          let id = asset.localIdentifier
+          let indexed: IndexedPhoto
+          if let cached = previous[id], let modified = asset.modificationDate,
+            cached.modified == modified
+          {
+            indexed = cached
+          } else {
+            indexed = record(asset)
+          }
+          records[id] = indexed
+          if checkpoints { batch[id] = indexed }
+        }
       }
-      if (i + 1).isMultiple(of: 4096) { try checkpoint(records) }
+      if checkpoints && upper.isMultiple(of: checkpointSize) {
+        try checkpoint(batch, upper - checkpointSize)
+        batch.removeAll(keepingCapacity: true)
+      }
     }
     return records
   }

@@ -30,4 +30,6 @@ xcrun swift-format lint --strict -r TripWeave TripWeaveTests TripWeaveUITests
 xcodebuild -project TripWeave.xcodeproj -scheme TripWeave -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5' -parallel-testing-enabled NO test
 ```
 
+Use the [photo library benchmarks](Benchmarks/README.md) to reproduce the 10,000- and 50,000-photo measurements. They include the metadata-only and PhotoKit paths.
+
 The bundle identifier com.tripweave.ios is provisional. Verify ownership and configure an Apple development team before device distribution.
