@@ -1,7 +1,7 @@
 import Foundation
 
-struct Trip: Identifiable, Equatable, Sendable {
-  let id: UUID
+struct Trip: Identifiable, Equatable, Codable, Sendable {
+  var id: UUID
   let title: String
   let start: Date
   var days: [StoryDay] = []

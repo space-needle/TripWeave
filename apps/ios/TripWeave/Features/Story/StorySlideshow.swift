@@ -3,17 +3,19 @@ import SwiftUI
 struct StorySlideshow: View {
   let trip: Trip
   let scenes: [StoryScene]
-  @Binding var selection: StoryScene
+  let onExit: (StoryScene) -> Void
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
   @State private var index: Int
   @State private var playing: Bool
 
-  init(trip: Trip, scenes: [StoryScene], selection: Binding<StoryScene>, autoplay: Bool) {
+  init(
+    trip: Trip, scenes: [StoryScene], startingAt current: StoryScene, autoplay: Bool,
+    onExit: @escaping (StoryScene) -> Void
+  ) {
     self.trip = trip
     self.scenes = scenes
-    self._selection = selection
-    let current = selection.wrappedValue
+    self.onExit = onExit
     self._index = State(
       initialValue: scenes.firstIndex(of: current)
         ?? scenes.firstIndex(where: { $0.dayID == current.dayID && $0.stopID == current.stopID })
@@ -30,7 +32,7 @@ struct StorySlideshow: View {
     VStack(spacing: 14) {
       HStack {
         Button("지도로 돌아가기", systemImage: "xmark") {
-          selection = current
+          onExit(current)
           dismiss()
         }
         .labelStyle(.iconOnly)

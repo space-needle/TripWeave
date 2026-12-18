@@ -1,32 +1,35 @@
-struct StoryPoint: Equatable, Sendable {
+import Foundation
+
+struct StoryPoint: Equatable, Codable, Sendable {
   let latitude: Double
   let longitude: Double
 }
 
-struct StoryPhoto: Identifiable, Equatable, Sendable {
+struct StoryPhoto: Identifiable, Equatable, Codable, Sendable {
   let id: String
   let caption: String
   let time: String
   var highlight = true
   var source = Source.bundle
+  var revision: Date?
 
-  enum Source: Equatable, Sendable { case bundle, photoLibrary }
+  enum Source: Equatable, Codable, Sendable { case bundle, photoLibrary }
 }
 
-struct StoryStop: Identifiable, Equatable, Sendable {
+struct StoryStop: Identifiable, Equatable, Codable, Sendable {
   let id: String
   let name: String
   let point: StoryPoint
   let photos: [StoryPhoto]
 }
 
-struct StoryDay: Identifiable, Equatable, Sendable {
+struct StoryDay: Identifiable, Equatable, Codable, Sendable {
   let id: String
   let title: String
   let stops: [StoryStop]
 }
 
-enum StoryScene: Equatable, Sendable {
+enum StoryScene: Equatable, Codable, Sendable {
   case overview
   case day(String)
   case stop(day: String, stop: String)
@@ -58,6 +61,42 @@ enum StoryScene: Equatable, Sendable {
 }
 
 extension Trip {
+  var photoIDs: Set<String> {
+    Set(days.flatMap { $0.stops.flatMap { $0.photos.map(\.id) } })
+  }
+
+  func restoring(_ selection: StoryScene, from old: Trip) -> StoryScene {
+    let choices = scenes(highlightsOnly: false)
+    if let id = selection.photoID {
+      if let photo = choices.first(where: { $0.photoID == id }) { return photo }
+      if let stop = old.days.first(where: { $0.id == selection.dayID })?.stops.first(where: {
+        $0.id == selection.stopID
+      }),
+        let index = stop.photos.firstIndex(where: { $0.id == id })
+      {
+        for candidate in stop.photos.dropFirst(index + 1) {
+          if let photo = choices.first(where: { $0.photoID == candidate.id }) { return photo }
+        }
+      }
+    }
+    if let oldDay = old.days.first(where: { $0.id == selection.dayID }),
+      let currentDay = days.first(where: { $0.id == oldDay.id || $0.title == oldDay.title })
+    {
+      if selection.photoID == nil,
+        let oldStop = oldDay.stops.first(where: { $0.id == selection.stopID })
+      {
+        let ids = Set(oldStop.photos.map(\.id))
+        if let matching = currentDay.stops.first(where: {
+          $0.photos.contains { ids.contains($0.id) }
+        }) {
+          return .stop(day: currentDay.id, stop: matching.id)
+        }
+      }
+      return .day(currentDay.id)
+    }
+    return .overview
+  }
+
   func scenes(highlightsOnly: Bool) -> [StoryScene] {
     let chapters: [StoryScene] = days.flatMap { day -> [StoryScene] in
       let visits: [StoryScene] = day.stops.flatMap { stop -> [StoryScene] in

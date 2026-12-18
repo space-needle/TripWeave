@@ -1,21 +1,34 @@
 import Foundation
 
-struct Capture: Sendable {
+struct Capture: Equatable, Codable, Sendable {
   let id: String
   let timestamp: Date
   let point: StoryPoint?
+  var revision: Date?
 }
 
 struct TripDiscovery {
-  enum Confidence: Equatable, Sendable { case recurringArea, insufficientHistory }
+  enum Confidence: String, Codable, Sendable { case recurringArea, insufficientHistory }
 
   private struct Cell: Hashable {
     let latitude: Int
     let longitude: Int
 
+    private var centerLatitude: Double { (Double(latitude) + 0.5) * 0.02 }
+
+    private static func longitudeStep(at latitude: Double) -> Double {
+      0.02 / max(0.1, cos(latitude * .pi / 180))
+    }
+
+    var center: StoryPoint {
+      StoryPoint(
+        latitude: centerLatitude,
+        longitude: min(180, (Double(longitude) + 0.5) * Self.longitudeStep(at: centerLatitude)))
+    }
+
     init(_ point: StoryPoint) {
       latitude = Int(floor(point.latitude / 0.02))
-      let longitudeStep = 0.02 / max(0.1, cos((Double(latitude) + 0.5) * 0.02 * .pi / 180))
+      let longitudeStep = Self.longitudeStep(at: (Double(latitude) + 0.5) * 0.02)
       longitude = Int(floor(point.longitude / longitudeStep))
     }
   }
@@ -25,8 +38,8 @@ struct TripDiscovery {
     let dates: [Date]
 
     func repeats(around date: Date, calendar: Calendar) -> Bool {
-      guard let start = calendar.date(byAdding: .day, value: -90, to: date),
-        let end = calendar.date(byAdding: .day, value: 91, to: date)
+      guard let start = calendar.date(byAdding: .day, value: -TripDiscovery.historyDays, to: date),
+        let end = calendar.date(byAdding: .day, value: TripDiscovery.historyDays + 1, to: date)
       else { return false }
       let nearby = dates.filter { $0 >= start && $0 < end }
       guard nearby.count >= 8 else { return false }
@@ -37,18 +50,82 @@ struct TripDiscovery {
 
   let calendar: Calendar
 
-  func discover(_ captures: [Capture]) -> [Trip] {
-    let ordered = captures.sorted {
+  static let sessionGap: TimeInterval = 48 * 3600
+  static let historyDays = 90
+
+  func discover(
+    _ captures: [Capture], previous: [Trip] = [], affected: [ClosedRange<Date>]? = nil
+  ) -> [Trip] {
+    let located = captures.filter { $0.point != nil }.sorted {
       $0.timestamp == $1.timestamp ? $0.id < $1.id : $0.timestamp < $1.timestamp
     }
-    let located = ordered.filter { $0.point != nil }
     let groups = Dictionary(grouping: located) { $0.point.map(Cell.init) }
-    let areas = groups.values.compactMap { group -> Area? in
-      guard let point = group.first?.point else { return nil }
+    let areas = groups.compactMap { cell, group -> Area? in
+      guard let cell, group.count >= 8 else { return nil }
       let dates = Set(group.map { calendar.startOfDay(for: $0.timestamp) })
-      return dates.count >= 8 ? Area(point: point, dates: dates.sorted()) : nil
+      return dates.count >= 8 ? Area(point: cell.center, dates: dates.sorted()) : nil
     }
+    let old = previous.sorted { $0.start < $1.start }
+    var oldIndex = 0
+    var rangeIndex = 0
+    var result: [Trip] = []
+    var lower = 0
+    while lower < located.count {
+      if Task.isCancelled { return [] }
+      var upper = lower + 1
+      while upper < located.count,
+        located[upper].timestamp.timeIntervalSince(located[upper - 1].timestamp) <= Self.sessionGap
+      {
+        upper += 1
+      }
+      let start = located[lower].timestamp
+      let end = located[upper - 1].timestamp
+      while oldIndex < old.count, old[oldIndex].start < start { oldIndex += 1 }
+      let firstOld = oldIndex
+      while oldIndex < old.count, old[oldIndex].start <= end { oldIndex += 1 }
+      if let affected {
+        while rangeIndex < affected.count, affected[rangeIndex].upperBound < start {
+          rangeIndex += 1
+        }
+        if rangeIndex == affected.count || affected[rangeIndex].lowerBound > end {
+          result.append(contentsOf: old[firstOld..<oldIndex])
+          lower = upper
+          continue
+        }
+      }
+      result.append(contentsOf: discoverWindow(located[lower..<upper], areas: areas))
+      lower = upper
+    }
+    return preserveIDs(result, previous: previous).sorted {
+      $0.start == $1.start ? $0.id.uuidString < $1.id.uuidString : $0.start > $1.start
+    }
+  }
 
+  private func preserveIDs(_ trips: [Trip], previous: [Trip]) -> [Trip] {
+    let oldIDByPhoto = previous.reduce(into: [String: UUID]()) { ids, trip in
+      for photo in trip.photoIDs { ids[photo] = trip.id }
+    }
+    var result = trips
+    var claimed = Set(trips.map(\.id)).intersection(previous.map(\.id))
+    let matches = trips.indices.flatMap { index in
+      let votes = trips[index].photoIDs.compactMap { oldIDByPhoto[$0] }
+      let counts = Dictionary(grouping: votes, by: { $0 }).mapValues(\.count)
+      return counts.map { (index: index, id: $0.key, votes: $0.value) }
+    }.sorted {
+      if $0.votes != $1.votes { return $0.votes > $1.votes }
+      if $0.index != $1.index { return $0.index < $1.index }
+      return $0.id.uuidString < $1.id.uuidString
+    }
+    var assigned = Set(trips.indices.filter { claimed.contains(trips[$0].id) })
+    for match in matches where !claimed.contains(match.id) && !assigned.contains(match.index) {
+      result[match.index].id = match.id
+      claimed.insert(match.id)
+      assigned.insert(match.index)
+    }
+    return result
+  }
+
+  private func discoverWindow(_ located: ArraySlice<Capture>, areas: [Area]) -> [Trip] {
     var trips: [Trip] = []
     var session: [Capture] = []
     var confidence = Confidence.insufficientHistory
@@ -76,7 +153,7 @@ struct TripDiscovery {
 
       let nearest = recurring.map { point.distance(to: $0.point) }.min()
       if let previous = session.last,
-        photo.timestamp.timeIntervalSince(previous.timestamp) > 48 * 3600
+        photo.timestamp.timeIntervalSince(previous.timestamp) > Self.sessionGap
       {
         finish()
       }
@@ -92,7 +169,7 @@ struct TripDiscovery {
       }
     }
     finish()
-    return trips.reversed()
+    return trips
   }
 
   private func makeTrip(_ captures: [Capture], confidence: Confidence) -> Trip {
@@ -110,12 +187,12 @@ struct TripDiscovery {
     clock.dateFormat = "HH:mm"
 
     let grouped = Dictionary(grouping: captures) { storyDay($0.timestamp) }
-    let days = grouped.keys.sorted().enumerated().map { index, date in
+    let days = grouped.keys.sorted().map { date in
       var stops: [StoryStop] = []
       var pending: [StoryPhoto] = []
       var anchor: StoryPoint?
       var previous: Date?
-      let dayID = "day-\(index + 1)"
+      let dayID = "day-\(Int(date.timeIntervalSinceReferenceDate))"
 
       func finishStop() {
         guard let anchor, !pending.isEmpty else { return }
@@ -139,7 +216,8 @@ struct TripDiscovery {
         pending.append(
           StoryPhoto(
             id: photo.id, caption: "촬영 사진 · \(clock.string(from: photo.timestamp))",
-            time: clock.string(from: photo.timestamp), source: .photoLibrary))
+            time: clock.string(from: photo.timestamp), source: .photoLibrary,
+            revision: photo.revision))
       }
       finishStop()
       return StoryDay(id: dayID, title: dateFormatter.string(from: date), stops: stops)
@@ -156,9 +234,9 @@ struct TripDiscovery {
   }
 }
 
-struct TripDiscoveryEvidence: Equatable, Sendable {
-  let source = "photo_metadata"
-  let algorithmVersion = 1
+struct TripDiscoveryEvidence: Equatable, Codable, Sendable {
+  var source = "photo_metadata"
+  var algorithmVersion = 2
   let confidence: TripDiscovery.Confidence
 }
 

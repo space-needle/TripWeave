@@ -1,4 +1,5 @@
 import Photos
+import Synchronization
 import UIKit
 
 struct PhotoLibrary {
@@ -22,35 +23,28 @@ struct PhotoLibrary {
     _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
   }
 
-  static func discoverTrips() async -> [Trip] {
-    let work = Task.detached(priority: .userInitiated) {
-      guard access.canRead else { return [Trip]() }
-      let options = PHFetchOptions()
-      options.includeHiddenAssets = false
-      let results = PHAsset.fetchAssets(with: .image, options: options)
-      var captures: [Capture] = []
-      for index in 0..<results.count {
-        if Task.isCancelled { return [Trip]() }
-        let asset = results.object(at: index)
-        guard !asset.mediaSubtypes.contains(.photoScreenshot), let timestamp = asset.creationDate
-        else {
-          continue
-        }
-        let point = asset.location.flatMap { location -> StoryPoint? in
-          let coordinate = location.coordinate
-          guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
-          return StoryPoint(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        }
-        captures.append(Capture(id: asset.localIdentifier, timestamp: timestamp, point: point))
-      }
-      var calendar = Calendar(identifier: .gregorian)
-      calendar.timeZone = .current
-      return TripDiscovery(calendar: calendar).discover(captures)
+  static func changes() -> AsyncStream<Void> {
+    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { stream in
+      let observer = Observer(stream: stream)
+      PHPhotoLibrary.shared().register(observer)
+      stream.onTermination = { _ in PHPhotoLibrary.shared().unregisterChangeObserver(observer) }
     }
-    return await withTaskCancellationHandler {
-      await work.value
-    } onCancel: {
-      work.cancel()
+  }
+
+  private final class Observer: NSObject, PHPhotoLibraryChangeObserver, Sendable {
+    let stream: AsyncStream<Void>.Continuation
+    // PhotoKit observes live fetch results. Retain this one without reading its assets.
+    let assets = Mutex(PHAsset.fetchAssets(with: .image, options: nil))
+
+    init(stream: AsyncStream<Void>.Continuation) { self.stream = stream }
+
+    func photoLibraryDidChange(_ change: PHChange) {
+      assets.withLock { current in
+        if let details = change.changeDetails(for: current) {
+          current = details.fetchResultAfterChanges
+        }
+      }
+      stream.yield(())
     }
   }
 

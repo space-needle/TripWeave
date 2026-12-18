@@ -7,7 +7,8 @@ struct TripStoryView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var selection = StoryScene.overview
   @State private var highlightsOnly = true
-  @State private var showingSlideshow = false
+  @State private var playback: Playback?
+  @State private var completedScene: CompletedScene?
   @State private var mapPlaying = false
   @State private var cameraRequest = 0
 
@@ -61,7 +62,7 @@ struct TripStoryView: View {
         Spacer()
         Button {
           mapPlaying = false
-          showingSlideshow = true
+          playback = Playback(trip: trip, initial: selection, highlightsOnly: highlightsOnly)
         } label: {
           Label("슬라이드쇼", systemImage: "play.rectangle")
         }
@@ -73,8 +74,27 @@ struct TripStoryView: View {
     }
     .navigationTitle(trip.title)
     .navigationBarTitleDisplayMode(.inline)
-    .fullScreenCover(isPresented: $showingSlideshow) {
-      StorySlideshow(trip: trip, scenes: scenes, selection: $selection, autoplay: !reduceMotion)
+    .fullScreenCover(
+      item: $playback,
+      onDismiss: {
+        if let completed = completedScene {
+          selection = trip.restoring(completed.scene, from: completed.source)
+          completedScene = nil
+        }
+      }
+    ) { session in
+      StorySlideshow(
+        trip: session.trip, scenes: session.trip.scenes(highlightsOnly: session.highlightsOnly),
+        startingAt: session.initial, autoplay: !reduceMotion
+      ) { scene in
+        completedScene = CompletedScene(scene: scene, source: session.trip)
+      }
+    }
+    .onChange(of: trip) { previous, updated in
+      selection = updated.restoring(selection, from: previous)
+      if let playback, !playback.trip.photoIDs.isSubset(of: updated.photoIDs) {
+        self.playback = nil
+      }
     }
     .task(
       id: MapPlayback(playing: mapPlaying, selection: selection, highlightsOnly: highlightsOnly)
@@ -185,4 +205,16 @@ extension Trip {
       $0.id == scene.photoID
     }
   }
+}
+
+private struct Playback: Identifiable {
+  let trip: Trip
+  let initial: StoryScene
+  let highlightsOnly: Bool
+  var id: UUID { trip.id }
+}
+
+private struct CompletedScene {
+  let scene: StoryScene
+  let source: Trip
 }

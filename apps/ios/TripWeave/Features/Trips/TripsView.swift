@@ -18,6 +18,10 @@ struct TripsView: View {
   @State private var path: [Trip.ID] = []
   @State private var scan = 0
   @State private var scanning = false
+  @State private var reconcile = false
+  @State private var scanFailed = false
+  @State private var checkingScope = false
+  @State private var index = PhotoLibraryIndex(store: .standard)
   @State private var hasScanned = false
 
   var body: some View {
@@ -25,7 +29,7 @@ struct TripsView: View {
       List {
         Section("사진에서 찾은 여행") {
           libraryStatus
-          ForEach(found) { trip in tripLink(trip) }
+          if !checkingScope { ForEach(found) { trip in tripLink(trip) } }
         }
         if !model.trips.isEmpty {
           Section("샘플 여행") {
@@ -35,25 +39,56 @@ struct TripsView: View {
       }
       .navigationTitle("TripWeave")
       .navigationDestination(for: Trip.ID.self) { id in
-        if let trip = (found + model.trips).first(where: { $0.id == id }) {
+        if checkingScope && found.contains(where: { $0.id == id }) {
+          ProgressView("사진 접근 범위 확인 중")
+        } else if let trip = (found + model.trips).first(where: { $0.id == id }) {
           TripStoryView(trip: trip)
         }
       }
     }
     .onChange(of: scenePhase, initial: true) {
       guard scenePhase == .active else { return }
-      let current = PhotoLibrary.access
-      if access != current || current == .limited {
-        refresh(current)
+      refresh(PhotoLibrary.access)
+    }
+    .task(id: access) {
+      guard access.canRead else { return }
+      for await _ in PhotoLibrary.changes() {
+        guard !Task.isCancelled, scenePhase == .active else { continue }
+        refresh(PhotoLibrary.access)
       }
     }
     .task(id: scan) {
-      guard scan > 0, access.canRead else { return }
-      let trips = await PhotoLibrary.discoverTrips()
-      guard !Task.isCancelled, access == PhotoLibrary.access else { return }
-      found = trips
-      scanning = false
-      hasScanned = true
+      guard scan > 0 else { return }
+      let expectedAccess = access
+      do {
+        if expectedAccess.canRead { try await Task.sleep(for: .milliseconds(150)) }
+        let trips = try await index.refresh(reconcile: reconcile)
+        guard !Task.isCancelled else { return }
+        guard expectedAccess == PhotoLibrary.access else {
+          refresh(PhotoLibrary.access)
+          return
+        }
+        if let id = path.first, !trips.contains(where: { $0.id == id }),
+          !model.trips.contains(where: { $0.id == id })
+        {
+          path.removeAll()
+        }
+        found = trips
+        scanning = false
+        checkingScope = false
+        hasScanned = expectedAccess.canRead
+      } catch is CancellationError {
+        if !Task.isCancelled { refresh(PhotoLibrary.access) }
+      } catch {
+        guard !Task.isCancelled else { return }
+        scanning = false
+        scanFailed = true
+        if checkingScope {
+          path.removeAll()
+          found = []
+        }
+        checkingScope = false
+      }
     }
   }
 
@@ -90,7 +125,11 @@ struct TripsView: View {
           Text("아직 여행 후보를 찾지 못했어요. 촬영 시간과 위치가 기록된 사진이 필요해요.")
             .foregroundStyle(.secondary)
         }
-        Button("여행 다시 찾기") { refresh(access) }
+        if scanFailed {
+          Text("사진 변경 사항을 확인하지 못했어요. 다시 시도해 주세요.")
+            .foregroundStyle(.secondary)
+        }
+        Button(scanFailed ? "다시 시도" : "사진 변경 확인") { refresh(access, reconcile: true) }
       }
     }
   }
@@ -101,12 +140,18 @@ struct TripsView: View {
     }
   }
 
-  private func refresh(_ current: PhotoLibrary.Access) {
-    if let id = path.first, found.contains(where: { $0.id == id }) { path.removeAll() }
-    found = []
+  private func refresh(_ current: PhotoLibrary.Access, reconcile: Bool = false) {
+    let scopeChanged = access != current
+    if !current.canRead {
+      if let id = path.first, found.contains(where: { $0.id == id }) { path.removeAll() }
+      found = []
+      hasScanned = false
+    }
+    checkingScope = current == .limited || (scopeChanged && current.canRead)
     access = current
-    hasScanned = false
     scanning = current.canRead
+    scanFailed = false
+    self.reconcile = reconcile
     scan += 1
   }
 
@@ -128,6 +173,9 @@ struct TripsView: View {
           Text(first.title == last.title ? first.title : "\(first.title) – \(last.title)")
             .font(.subheadline)
             .foregroundStyle(.secondary)
+        }
+        if trip.discovery != nil {
+          Text("여행 사진 \(trip.photoIDs.count)장").font(.footnote).foregroundStyle(.secondary)
         }
         if trip.discovery?.confidence == .insufficientHistory {
           Text("생활권 정보가 부족한 후보").font(.footnote).foregroundStyle(.secondary)
