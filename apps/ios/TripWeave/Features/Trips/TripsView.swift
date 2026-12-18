@@ -23,6 +23,12 @@ struct TripsView: View {
   @State private var checkingScope = false
   @State private var index = PhotoLibraryIndex(store: .standard)
   @State private var hasScanned = false
+  @State private var edits: [Trip.ID: StoryEdit] = [:]
+  @State private var editsLoaded = false
+  @State private var editingTrip: EditorRoute?
+  @State private var highlights: [Trip.ID: StoryHighlights] = [:]
+  @State private var analyzing: AnalysisRun?
+  @State private var visiblePhotoIDs = Set<String>()
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -42,10 +48,27 @@ struct TripsView: View {
         if checkingScope && found.contains(where: { $0.id == id }) {
           ProgressView("사진 접근 범위 확인 중")
         } else if let trip = (found + model.trips).first(where: { $0.id == id }) {
-          TripStoryView(trip: trip)
+          TripStoryView(
+            trip: display(trip), analyzingHighlights: analyzing?.tripID == id,
+            edit: { editingTrip = EditorRoute(id: id) }
+          )
+          .task(id: trip.days) { await analyze(trip) }
         }
       }
     }
+    .sheet(item: $editingTrip) { route in
+      if !checkingScope, let trip = (found + model.trips).first(where: { $0.id == route.id }) {
+        StoryEditor(
+          trip: trip, edit: edits[trip.id] ?? StoryEdit(), highlights: autoHighlights(for: trip),
+          related: relatedEdits(for: trip)
+        ) { draft in
+          try save(draft, for: trip.id)
+        }
+      } else {
+        ProgressView("사진 접근 범위 확인 중")
+      }
+    }
+    .task { loadEdits() }
     .onChange(of: scenePhase, initial: true) {
       guard scenePhase == .active else { return }
       refresh(PhotoLibrary.access)
@@ -62,7 +85,8 @@ struct TripsView: View {
       let expectedAccess = access
       do {
         if expectedAccess.canRead { try await Task.sleep(for: .milliseconds(150)) }
-        let trips = try await index.refresh(reconcile: reconcile)
+        let result = try await index.refresh(reconcile: reconcile)
+        let trips = result.trips
         guard !Task.isCancelled else { return }
         guard expectedAccess == PhotoLibrary.access else {
           refresh(PhotoLibrary.access)
@@ -73,7 +97,18 @@ struct TripsView: View {
         {
           path.removeAll()
         }
+        let previous = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0.days) })
+        let unchanged = Set(trips.filter { previous[$0.id] == $0.days }.map(\.id))
+        highlights = highlights.filter { unchanged.contains($0.key) }
         found = trips
+        visiblePhotoIDs = result.visiblePhotoIDs
+        pruneInaccessibleReferences()
+        if let route = editingTrip,
+          !trips.contains(where: { $0.id == route.id }),
+          !model.trips.contains(where: { $0.id == route.id })
+        {
+          editingTrip = nil
+        }
         scanning = false
         checkingScope = false
         hasScanned = expectedAccess.canRead
@@ -142,6 +177,7 @@ struct TripsView: View {
 
   private func refresh(_ current: PhotoLibrary.Access, reconcile: Bool = false) {
     let scopeChanged = access != current
+    if scopeChanged || current == .limited { highlights = [:] }
     if !current.canRead {
       if let id = path.first, found.contains(where: { $0.id == id }) { path.removeAll() }
       found = []
@@ -155,10 +191,11 @@ struct TripsView: View {
     scan += 1
   }
 
-  private func tripLink(_ trip: Trip) -> some View {
-    NavigationLink(value: trip.id) {
+  private func tripLink(_ base: Trip) -> some View {
+    let trip = display(base)
+    return NavigationLink(value: trip.id) {
       VStack(alignment: .leading, spacing: 8) {
-        if let photo = trip.days.first?.stops.first?.photos.first {
+        if let photo = trip.coverPhoto {
           GeometryReader { proxy in
             StoryPhotoImage(photo: photo, size: 800)
               .frame(width: proxy.size.width, height: proxy.size.height)
@@ -185,4 +222,82 @@ struct TripsView: View {
     }
     .accessibilityIdentifier(trip.discovery == nil ? "open-trip" : "open-discovered-trip")
   }
+
+  private func autoHighlights(for trip: Trip) -> StoryHighlights? {
+    guard trip.discovery != nil else { return nil }
+    return highlights[trip.id] ?? .select(from: trip, measurements: [:], dailyLimit: 0)
+  }
+
+  private func display(_ trip: Trip) -> Trip {
+    trip.applying(edits[trip.id], highlights: autoHighlights(for: trip))
+  }
+
+  private func analyze(_ trip: Trip) async {
+    guard trip.discovery != nil, highlights[trip.id] == nil else { return }
+    let run = AnalysisRun(tripID: trip.id)
+    analyzing = run
+    defer { if analyzing == run { analyzing = nil } }
+    guard let result = await StoryHighlightAnalyzer.analyze(trip),
+      !Task.isCancelled, !checkingScope,
+      found.contains(where: { $0.id == trip.id && $0.days == trip.days })
+    else { return }
+    highlights[trip.id] = result
+  }
+
+  private func loadEdits() {
+    guard !editsLoaded, let saved = try? PhotoIndexStore.standard.loadStoryEdits() else { return }
+    edits = saved
+    editsLoaded = true
+    if hasScanned || access == .denied || access == .restricted {
+      pruneInaccessibleReferences()
+    }
+  }
+
+  private func save(_ draft: StoryEdit, for id: Trip.ID) throws {
+    guard editsLoaded, !checkingScope,
+      let trip = (found + model.trips).first(where: { $0.id == id })
+    else { throw CocoaError(.fileWriteUnknown) }
+    var updated = draft
+    updated.anchors.formUnion(trip.photoIDs)
+    updated.keepOnly(visiblePhotoIDs.union(model.trips.flatMap(\.photoIDs)))
+    var next = edits
+    next[id] = updated.isEmpty ? nil : updated
+    try PhotoIndexStore.standard.saveStoryEdits(next)
+    edits = next
+  }
+
+  private func pruneInaccessibleReferences() {
+    guard editsLoaded else { return }
+    let allowed = visiblePhotoIDs.union(model.trips.flatMap(\.photoIDs))
+    var next = edits.mapValues { edit in
+      var safe = edit
+      safe.keepOnly(allowed)
+      return safe
+    }
+    next = next.filter { !$0.value.isEmpty }
+    guard next != edits else { return }
+    // In-memory edits must stop referencing inaccessible photos even if writing fails.
+    edits = next
+    try? PhotoIndexStore.standard.saveStoryEdits(next)
+  }
+
+  private func relatedEdits(for trip: Trip) -> [StoryEdit] {
+    let ids = trip.photoIDs
+    return edits.keys.sorted { $0.uuidString < $1.uuidString }.compactMap { id in
+      guard id != trip.id, let edit = edits[id], !edit.anchors.isDisjoint(with: ids) else {
+        return nil
+      }
+      return edit
+    }
+  }
+
+  private struct AnalysisRun: Equatable {
+    let tripID: Trip.ID
+    let id = UUID()
+  }
+
+  private struct EditorRoute: Identifiable {
+    let id: Trip.ID
+  }
+
 }

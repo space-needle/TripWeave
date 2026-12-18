@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TripStoryView: View {
   let trip: Trip
+  let analyzingHighlights: Bool
+  let edit: () -> Void
 
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,6 +20,19 @@ struct TripStoryView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
+      if let summary = trip.summary {
+        Text(summary)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+          .padding(.horizontal)
+          .accessibilityIdentifier("story-summary")
+      }
+      if analyzingHighlights {
+        ProgressView("하이라이트 고르는 중")
+          .font(.footnote)
+          .padding(.horizontal)
+      }
       ScrollView(.horizontal) {
         HStack {
           dayButton("전체", scene: .overview)
@@ -31,19 +46,18 @@ struct TripStoryView: View {
         .padding(.horizontal)
         .frame(minHeight: 180, maxHeight: .infinity)
 
-      if trip.discovery == nil {
-        Picker("사진 범위", selection: $highlightsOnly) {
-          Text("하이라이트").tag(true)
-          Text("전체 사진").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal)
-        .onChange(of: highlightsOnly) {
-          if let photoID = selection.photoID, !photos.contains(where: { $0.photoID == photoID }),
-            let dayID = selection.dayID, let stopID = selection.stopID
-          {
-            selection = .stop(day: dayID, stop: stopID)
-          }
+      Picker("사진 범위", selection: $highlightsOnly) {
+        Text("하이라이트").tag(true)
+        Text("전체 사진").tag(false)
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal)
+      .onChange(of: highlightsOnly) {
+        if let photoID = selection.photoID,
+          !galleryPhotos.contains(where: { $0.photoID == photoID }),
+          let dayID = selection.dayID, let stopID = selection.stopID
+        {
+          selection = .stop(day: dayID, stop: stopID)
         }
       }
 
@@ -74,6 +88,12 @@ struct TripStoryView: View {
     }
     .navigationTitle(trip.title)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button("편집", systemImage: "pencil", action: edit)
+          .accessibilityIdentifier("edit-story")
+      }
+    }
     .fullScreenCover(
       item: $playback,
       onDismiss: {
@@ -92,6 +112,11 @@ struct TripStoryView: View {
     }
     .onChange(of: trip) { previous, updated in
       selection = updated.restoring(selection, from: previous)
+      if let photo = updated.photo(in: selection), highlightsOnly, !photo.highlight,
+        let dayID = selection.dayID
+      {
+        selection = .day(dayID)
+      }
       if let playback, !playback.trip.photoIDs.isSubset(of: updated.photoIDs) {
         self.playback = nil
       }
@@ -154,17 +179,33 @@ struct TripStoryView: View {
           if let photoID = selection.photoID { proxy.scrollTo(photoID, anchor: .center) }
         }
       }
+      if visiblePhotos.isEmpty {
+        Text(highlightsOnly ? "표시할 하이라이트가 없어요." : "표시할 사진이 없어요.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal)
+      }
       if let photo = trip.photo(in: selection) {
         Text(photo.source == .photoLibrary ? photo.caption : "\(photo.time) · \(photo.caption)")
           .font(.footnote)
           .padding(.horizontal)
           .accessibilityIdentifier("selected-photo-caption")
+        if photo.isExcluded {
+          Text("스토리에서 제외됨 · 편집에서 복구 가능")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal)
+        }
       }
     }
   }
 
+  private var galleryPhotos: [StoryScene] {
+    trip.scenes(highlightsOnly: highlightsOnly, includeExcluded: true).filter { $0.photoID != nil }
+  }
+
   private var visiblePhotos: [StoryScene] {
-    photos.filter { photo in
+    galleryPhotos.filter { photo in
       (selection.dayID == nil || photo.dayID == selection.dayID)
         && (selection.stopID == nil || photo.stopID == selection.stopID)
     }
@@ -189,7 +230,7 @@ struct TripStoryView: View {
     let current = photos.firstIndex(of: selection)
     selection =
       current.map { photos[($0 + 1) % photos.count] }
-      ?? visiblePhotos.first ?? photos[0]
+      ?? visiblePhotos.first(where: { photos.contains($0) }) ?? photos[0]
   }
 }
 

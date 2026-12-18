@@ -12,6 +12,8 @@ struct StoryPhoto: Identifiable, Equatable, Codable, Sendable {
   var highlight = true
   var source = Source.bundle
   var revision: Date?
+  var storyExcluded: Bool?
+  var isExcluded: Bool { storyExcluded == true }
 
   enum Source: Equatable, Codable, Sendable { case bundle, photoLibrary }
 }
@@ -20,13 +22,13 @@ struct StoryStop: Identifiable, Equatable, Codable, Sendable {
   let id: String
   let name: String
   let point: StoryPoint
-  let photos: [StoryPhoto]
+  var photos: [StoryPhoto]
 }
 
 struct StoryDay: Identifiable, Equatable, Codable, Sendable {
   let id: String
   let title: String
-  let stops: [StoryStop]
+  var stops: [StoryStop]
 }
 
 enum StoryScene: Equatable, Codable, Sendable {
@@ -97,10 +99,12 @@ extension Trip {
     return .overview
   }
 
-  func scenes(highlightsOnly: Bool) -> [StoryScene] {
+  func scenes(highlightsOnly: Bool, includeExcluded: Bool = false) -> [StoryScene] {
     let chapters: [StoryScene] = days.flatMap { day -> [StoryScene] in
       let visits: [StoryScene] = day.stops.flatMap { stop -> [StoryScene] in
-        let photos = stop.photos.filter { !highlightsOnly || $0.highlight }
+        let photos = stop.photos.filter {
+          (includeExcluded || !$0.isExcluded) && (!highlightsOnly || $0.highlight)
+        }
         guard !photos.isEmpty else { return [] }
         return [.stop(day: day.id, stop: stop.id)]
           + photos.map {

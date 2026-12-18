@@ -10,9 +10,15 @@ The first scan indexes the accessible photos and checkpoints metadata in batches
 
 The local snapshot commits photo metadata, trip candidates and the change token together, with file protection and backup exclusion. Revoking access clears the snapshot. When dates or coordinates change, the detector reevaluates dependent dates within 90 days and includes the full connected sequences of photos around those dates. It uses a 48-hour gap to bound independent sequences, keeps unrelated trip results, and reuses trip IDs by photo overlap. A slideshow keeps its current story while regular updates are calculated. It closes if its trip disappears, any of its photos are removed, or the app must recheck limited access.
 
-A candidate needs at least three geotagged photos and either a three-hour span or a change of story day. The detector estimates recurring areas from distinct dates and weeks around each capture. It labels candidates from sparse histories, uses the device timezone for the 04:00 story-day boundary, and skips photos without usable capture dates or coordinates. This phase uses numbered stops and chronological photos. Destination names and automated highlights are later work.
+A candidate needs at least three geotagged photos and either a three-hour span or a change of story day. The detector estimates recurring areas from distinct dates and weeks around each capture. It labels candidates from sparse histories, uses the device timezone for the 04:00 story-day boundary, and skips photos without usable capture dates or coordinates. This phase uses numbered stops and chronological photos. Destination names are later work.
 
 Open **제주에서 보낸 이틀** to try the bundled two-day trip without photo access. Select a date or stop, switch between highlights and all photos, and play the slideshow from the current selection. Returning to the map restores the last scene's selection. See the [v1 design](../../docs/ios/TripWeave-iPhone-v1.html) for the remaining phases.
+
+## Highlights and story edits
+
+Opening a discovered trip starts highlight selection on the device. Vision and thumbnail luminance compare neighboring photos within each stop. Selection uses image aesthetics, exposure, detail and Photos favorites, presents at least one photo per stop, and fills remaining slots across the day up to 12 photos when possible. Photos unavailable locally use the chronological fallback. Results are cached in memory for the current app session and refreshed when the trip changes. Opening a trip in a new session runs selection again.
+
+Tap **편집** to change the title or description. Each photo menu can restore automatic selection, include the photo, use it as the cover, or exclude it from both slideshow filters. Excluded photos remain visible in **전체 사진** and in the editor. Use the editor's **Edit** control to reorder photos within a stop. **저장** writes a separate protected edit file. Edits are reapplied by trip and photo ID after a refresh. If regrouping produces a different trip ID, matching saved edits are available to import for review. Access changes remove references to inaccessible photos from saved edits while preserving the user's text.
 
 ## Checks
 

@@ -68,6 +68,8 @@ struct StorySlideshow: View {
           .accessibilityIdentifier("slideshow-title")
         if let day, let stop, let photo = trip.photo(in: current) {
           Text("\(day.title) · \(stop.name) · \(photo.time)").foregroundStyle(.secondary)
+        } else if current == .overview, let summary = trip.summary {
+          Text(summary).foregroundStyle(.secondary).lineLimit(3)
         } else if let day, stop != nil {
           Text(day.title).foregroundStyle(.secondary)
         }

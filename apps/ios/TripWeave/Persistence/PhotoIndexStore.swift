@@ -4,14 +4,34 @@ struct PhotoIndexStore: Sendable {
   let directory: URL
 
   static var standard: Self {
-    Self(
+    var folder = "PhotoIndex"
+    #if DEBUG
+      if let value = ProcessInfo.processInfo.environment["TRIPWEAVE_UI_TEST_RUN"],
+        let run = UUID(uuidString: value)
+      {
+        folder = "TestPhotoIndex-\(run.uuidString)"
+      }
+    #endif
+    return Self(
       directory: URL.applicationSupportDirectory.appending(
-        path: "PhotoIndex", directoryHint: .isDirectory))
+        path: folder, directoryHint: .isDirectory))
   }
 
   private var file: URL { directory.appending(path: "snapshot-v1.json") }
 
   private var draft: URL { directory.appending(path: "initial-scan-v1.json") }
+
+  private var storyEdits: URL { directory.appending(path: "story-edits-v1.json") }
+
+  func loadStoryEdits() throws -> [UUID: StoryEdit] {
+    do {
+      return try JSONDecoder().decode([UUID: StoryEdit].self, from: Data(contentsOf: storyEdits))
+    } catch CocoaError.fileReadNoSuchFile {
+      return [:]
+    }
+  }
+
+  func saveStoryEdits(_ edits: [UUID: StoryEdit]) throws { try write(edits, to: storyEdits) }
 
   func load() throws -> PhotoIndex? { try read(PhotoIndex.self, at: file) }
 

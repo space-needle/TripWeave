@@ -2,18 +2,23 @@ import Foundation
 import Photos
 
 actor PhotoLibraryIndex {
+  struct Result: Sendable {
+    let trips: [Trip]
+    let visiblePhotoIDs: Set<String>
+  }
+
   private let store: PhotoIndexStore
   private var index: PhotoIndex?
 
   init(store: PhotoIndexStore) { self.store = store }
 
-  func refresh(reconcile: Bool) throws -> [Trip] {
+  func refresh(reconcile: Bool) throws -> Result {
     try Task.checkCancellation()
     let access = PhotoLibrary.access
     guard access.canRead else {
       index = nil
       try store.purge()
-      return []
+      return Result(trips: [], visiblePhotoIDs: [])
     }
 
     let cached = try index ?? store.load()
@@ -75,7 +80,7 @@ actor PhotoLibraryIndex {
     }
     if cached == nil || reconcile || limited != cached?.limited { try store.clearDraft() }
     index = next
-    return next.trips
+    return Result(trips: next.trips, visiblePhotoIDs: Set(next.photos.keys))
   }
 
   private struct Changes {
