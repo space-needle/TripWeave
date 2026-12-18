@@ -1,0 +1,184 @@
+import SwiftUI
+
+struct TripStoryView: View {
+  let trip: Trip
+
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var selection = StoryScene.overview
+  @State private var highlightsOnly = true
+  @State private var showingSlideshow = false
+  @State private var mapPlaying = false
+  @State private var cameraRequest = 0
+
+  private var scenes: [StoryScene] { trip.scenes(highlightsOnly: highlightsOnly) }
+  private var photos: [StoryScene] { scenes.filter { $0.photoID != nil } }
+  private var day: StoryDay? { trip.days.first { $0.id == selection.dayID } }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ScrollView(.horizontal) {
+        HStack {
+          dayButton("전체", scene: .overview)
+          ForEach(trip.days) { day in dayButton(day.title, scene: .day(day.id)) }
+        }
+        .padding(.horizontal)
+      }
+      .scrollIndicators(.hidden)
+      StoryMap(days: trip.days, scene: selection, cameraRequest: cameraRequest) { choose($0) }
+        .clipShape(.rect(cornerRadius: 16))
+        .padding(.horizontal)
+        .frame(minHeight: 180, maxHeight: .infinity)
+
+      Picker("사진 범위", selection: $highlightsOnly) {
+        Text("하이라이트").tag(true)
+        Text("전체 사진").tag(false)
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal)
+      .onChange(of: highlightsOnly) {
+        if let photoID = selection.photoID, !photos.contains(where: { $0.photoID == photoID }),
+          let dayID = selection.dayID, let stopID = selection.stopID
+        {
+          selection = .stop(day: dayID, stop: stopID)
+        }
+      }
+
+      gallery
+
+      HStack {
+        Button {
+          mapPlaying.toggle()
+          if mapPlaying { advanceMap() }
+        } label: {
+          Label(mapPlaying ? "일시정지" : "지도 재생", systemImage: mapPlaying ? "pause" : "play")
+        }
+        .buttonStyle(.bordered)
+        .disabled(photos.isEmpty)
+
+        Spacer()
+        Button {
+          mapPlaying = false
+          showingSlideshow = true
+        } label: {
+          Label("슬라이드쇼", systemImage: "play.rectangle")
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.teal)
+        .disabled(scenes.isEmpty)
+      }
+      .padding([.horizontal, .bottom])
+    }
+    .navigationTitle(trip.title)
+    .navigationBarTitleDisplayMode(.inline)
+    .fullScreenCover(isPresented: $showingSlideshow) {
+      StorySlideshow(trip: trip, scenes: scenes, selection: $selection, autoplay: !reduceMotion)
+    }
+    .task(
+      id: MapPlayback(playing: mapPlaying, selection: selection, highlightsOnly: highlightsOnly)
+    ) {
+      guard mapPlaying else { return }
+      do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      advanceMap()
+    }
+    .onChange(of: scenePhase) { if scenePhase != .active { mapPlaying = false } }
+  }
+
+  private var gallery: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if let day, !day.stops.isEmpty {
+        ScrollView(.horizontal) {
+          HStack {
+            ForEach(day.stops) { stop in
+              Button(stop.name) { choose(.stop(day: day.id, stop: stop.id)) }
+                .buttonStyle(.bordered)
+                .tint(selection.stopID == stop.id ? .teal : .secondary)
+            }
+          }
+          .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+      }
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          HStack(spacing: 10) {
+            ForEach(visiblePhotos, id: \.photoID) { scene in
+              if let photo = trip.photo(in: scene) {
+                Button {
+                  choose(scene)
+                } label: {
+                  Image(photo.id).resizable().scaledToFill()
+                    .frame(width: 96, height: 64)
+                    .clipShape(.rect(cornerRadius: 8))
+                    .overlay {
+                      RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(selection == scene ? Color.teal : .clear, lineWidth: 3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(photo.caption)
+                .accessibilityIdentifier("photo-\(photo.id)")
+                .id(photo.id)
+                .accessibilityAddTraits(selection == scene ? .isSelected : [])
+              }
+            }
+          }
+          .padding(.horizontal)
+        }
+        .scrollIndicators(.hidden)
+        .onChange(of: selection, initial: true) {
+          if let photoID = selection.photoID { proxy.scrollTo(photoID, anchor: .center) }
+        }
+      }
+      if let photo = trip.photo(in: selection) {
+        Text("\(photo.time) · \(photo.caption)")
+          .font(.footnote)
+          .padding(.horizontal)
+          .accessibilityIdentifier("selected-photo-caption")
+      }
+    }
+  }
+
+  private var visiblePhotos: [StoryScene] {
+    photos.filter { photo in
+      (selection.dayID == nil || photo.dayID == selection.dayID)
+        && (selection.stopID == nil || photo.stopID == selection.stopID)
+    }
+  }
+
+  private func dayButton(_ title: String, scene: StoryScene) -> some View {
+    Button(title) { choose(scene) }
+      .buttonStyle(.bordered)
+      .tint(selection.dayID == scene.dayID ? .teal : .secondary)
+      .accessibilityIdentifier("select-\(scene.dayID ?? "overview")")
+      .accessibilityAddTraits(selection.dayID == scene.dayID ? .isSelected : [])
+  }
+
+  private func choose(_ scene: StoryScene) {
+    mapPlaying = false
+    selection = scene
+    cameraRequest += 1
+  }
+
+  private func advanceMap() {
+    guard !photos.isEmpty else { return }
+    let current = photos.firstIndex(of: selection)
+    selection =
+      current.map { photos[($0 + 1) % photos.count] }
+      ?? visiblePhotos.first ?? photos[0]
+  }
+}
+
+private struct MapPlayback: Equatable {
+  let playing: Bool
+  let selection: StoryScene
+  let highlightsOnly: Bool
+}
+
+extension Trip {
+  func photo(in scene: StoryScene) -> StoryPhoto? {
+    days.first { $0.id == scene.dayID }?.stops.first { $0.id == scene.stopID }?.photos.first {
+      $0.id == scene.photoID
+    }
+  }
+}

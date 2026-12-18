@@ -4,7 +4,7 @@ import SwiftUI
 struct TripWeaveApp: App {
   var body: some Scene {
     WindowGroup {
-      TripsView(model: TripsModel(store: EmptyTripStore()))
+      TripsView(model: TripsModel(store: SampleTripStore()))
     }
   }
 }

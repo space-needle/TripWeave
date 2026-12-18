@@ -14,10 +14,30 @@ struct TripsView: View {
   var body: some View {
     NavigationStack {
       List(model.trips) { trip in
-        VStack(alignment: .leading) {
-          Text(trip.title).font(.headline)
-          Text(trip.start, style: .date).foregroundStyle(.secondary)
+        NavigationLink {
+          TripStoryView(trip: trip)
+        } label: {
+          VStack(alignment: .leading, spacing: 8) {
+            if let photo = trip.days.first?.stops.first?.photos.first {
+              GeometryReader { proxy in
+                Image(photo.id).resizable().scaledToFill()
+                  .frame(width: proxy.size.width, height: proxy.size.height)
+                  .clipped()
+              }
+              .frame(height: 180)
+              .clipShape(.rect(cornerRadius: 14))
+              .accessibilityHidden(true)
+            }
+            Text(trip.title).font(.title3.bold())
+            if let first = trip.days.first, let last = trip.days.last {
+              Text("샘플 여행 · \(first.title) – \(last.title)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .padding(.vertical, 8)
         }
+        .accessibilityIdentifier("open-trip")
       }
       .overlay {
         if model.trips.isEmpty {
