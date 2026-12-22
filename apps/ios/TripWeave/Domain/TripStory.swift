@@ -1,8 +1,16 @@
 import Foundation
 
-struct StoryPoint: Equatable, Codable, Sendable {
+struct StoryPoint: Hashable, Codable, Sendable {
   let latitude: Double
   let longitude: Double
+}
+
+struct ResolvedPlace: Equatable, Codable, Sendable {
+  let name: String?
+  let timeZoneID: String?
+  private(set) var source = "reverse_geocoding"
+  private(set) var confidence = "estimated_from_stop_coordinate"
+  private(set) var algorithmVersion = 1
 }
 
 struct StoryPhoto: Identifiable, Equatable, Codable, Sendable {

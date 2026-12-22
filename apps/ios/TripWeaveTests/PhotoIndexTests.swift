@@ -144,3 +144,61 @@ private func checkEquivalentToFullDiscovery(_ index: PhotoIndex, calendar: Calen
   let remainingDay = try #require(without.days.first?.id)
   #expect(without.restoring(selected, from: previous) == .day(remainingDay))
 }
+
+@Test func cachedPlaceNamesAndLocalStoryDaysUpdateExistingTrips() throws {
+  var deviceCalendar = Calendar(identifier: .gregorian)
+  deviceCalendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+  let seoul = StoryPoint(latitude: 37.56, longitude: 126.97)
+  let parser = ISO8601DateFormatter()
+  let captures = try ["2025-01-01T18:30:00Z", "2025-01-01T19:15:00Z", "2025-01-01T22:00:00Z"]
+    .enumerated().map { offset, value in
+      Capture(
+        id: "seoul-\(offset)", timestamp: try #require(parser.date(from: value)), point: seoul)
+    }
+  var index = PhotoIndex()
+  let records = Dictionary(
+    uniqueKeysWithValues: captures.map { ($0.id, IndexedPhoto(modified: nil, capture: $0)) })
+  index.update(with: records, removing: [], calendar: deviceCalendar)
+  let raw = try #require(index.trips.first)
+  #expect(index.presentedTrips.first?.usesEstimatedTime == true)
+  #expect(raw.days.map(\.title) == ["1월 1일"])
+  #expect(raw.days.first?.stops.first?.name == "방문지 1")
+
+  index.places = [seoul: ResolvedPlace(name: "서울", timeZoneID: "Asia/Seoul")]
+  let restored = try JSONDecoder().decode(PhotoIndex.self, from: JSONEncoder().encode(index))
+  let story = try #require(restored.presentedTrips.first)
+  #expect(story.id == raw.id)
+  #expect(story.usesEstimatedTime == false)
+  #expect(story.days.map(\.title) == ["1월 1일", "1월 2일"])
+  let stops = story.days.flatMap(\.stops)
+  #expect(stops.map(\.name) == ["서울", "서울", "서울"])
+  #expect(stops.flatMap(\.photos).map(\.time) == ["03:30", "04:15", "07:00"])
+  #expect(restored.photos == records)
+
+  index.update(with: [:], removing: Set(records.keys), calendar: deviceCalendar)
+  #expect(index.places?.isEmpty == true)
+  #expect(index.presentedTrips.isEmpty)
+}
+
+@Test func localTimesUseHistoricalDaylightSavingAndKeepUnresolvedStops() throws {
+  let newYork = StoryPoint(latitude: 40.76, longitude: -73.98)
+  let nearby = StoryPoint(latitude: 40.78, longitude: -73.98)
+  let parser = ISO8601DateFormatter()
+  let values = ["2025-03-09T06:30:00Z", "2025-03-09T07:30:00Z", "2025-03-09T10:00:00Z"]
+  let photos = try Dictionary(
+    uniqueKeysWithValues: values.enumerated().map { offset, value in
+      let capture = Capture(
+        id: "ny-\(offset)", timestamp: try #require(parser.date(from: value)),
+        point: offset < 2 ? newYork : nearby)
+      return (capture.id, IndexedPhoto(modified: nil, capture: capture))
+    })
+  var index = PhotoIndex()
+  index.update(with: photos, removing: [], calendar: utc)
+  index.places = [newYork: ResolvedPlace(name: "뉴욕", timeZoneID: "America/New_York")]
+  let story = try #require(index.presentedTrips.first)
+  let stops = story.days.flatMap(\.stops)
+  #expect(story.usesEstimatedTime == true)
+  #expect(stops.map(\.name) == ["뉴욕", "방문지 1"])
+  #expect(stops.flatMap(\.photos).map(\.time) == ["01:30", "03:30", "10:00"])
+  #expect(story.days.map(\.title) == ["3월 8일", "3월 9일"])
+}

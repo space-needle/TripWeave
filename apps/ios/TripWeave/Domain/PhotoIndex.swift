@@ -11,6 +11,20 @@ struct PhotoIndex: Codable, Sendable {
   var timeZone: String?
   var photos: [String: IndexedPhoto] = [:]
   var trips: [Trip] = []
+  var places: [StoryPoint: ResolvedPlace]?
+
+  var presentedTrips: [Trip] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+    let discovery = TripDiscovery(calendar: calendar)
+    return trips.map { discovery.localize($0, photos: photos, places: places ?? [:]) }
+  }
+
+  mutating func prunePlaces() {
+    guard let places, !places.isEmpty else { return }
+    let active = Set(trips.flatMap { $0.days.flatMap { $0.stops.map(\.point) } })
+    self.places = places.filter { active.contains($0.key) }
+  }
 
   @discardableResult
   mutating func update(
@@ -65,6 +79,7 @@ struct PhotoIndex: Codable, Sendable {
         photos.values.compactMap(\.capture), previous: trips,
         affected: rebuildAll ? nil : Self.merge(ranges))
     }
+    if contentChanged { prunePlaces() }
     timeZone = zone
     return contentChanged
   }

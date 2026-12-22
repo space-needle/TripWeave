@@ -85,7 +85,29 @@ actor PhotoLibraryIndex {
       visiblePhotoIDs.formUnion(delta.replacements.keys)
     }
     index = next
-    return Result(trips: next.trips, visiblePhotoIDs: visiblePhotoIDs)
+    return Result(trips: next.presentedTrips, visiblePhotoIDs: visiblePhotoIDs)
+  }
+
+  func unresolvedPlaces(for tripID: Trip.ID) -> [StoryPoint] {
+    guard let index, let trip = index.trips.first(where: { $0.id == tripID }) else { return [] }
+    var seen = Set(index.places?.keys.map { $0 } ?? [])
+    return trip.days.flatMap { $0.stops.map(\.point) }.filter { seen.insert($0).inserted }
+  }
+
+  func savePlaces(
+    _ places: [StoryPoint: ResolvedPlace], for tripID: Trip.ID, access: PhotoLibrary.Access
+  ) throws -> [Trip]? {
+    try Task.checkCancellation()
+    guard !places.isEmpty, access.canRead, access == PhotoLibrary.access, var next = index,
+      let trip = next.trips.first(where: { $0.id == tripID })
+    else { return nil }
+    let active = Set(trip.days.flatMap { $0.stops.map(\.point) })
+    let valid = places.filter { active.contains($0.key) }
+    guard !valid.isEmpty else { return nil }
+    next.places = (next.places ?? [:]).merging(valid) { _, new in new }
+    try store.save(next)
+    index = next
+    return next.presentedTrips
   }
 
   private struct Changes {

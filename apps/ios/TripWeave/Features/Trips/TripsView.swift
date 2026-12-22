@@ -10,9 +10,11 @@ struct TripsModel {
 
 struct TripsView: View {
   let model: TripsModel
+  let placeLookup: any PlaceLookup
 
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.openURL) private var openURL
+  @AppStorage("onlinePlaceLookup") private var onlinePlaceLookup = false
   @State private var access = PhotoLibrary.Access.undecided
   @State private var found: [Trip] = []
   @State private var path: [Trip.ID] = []
@@ -37,6 +39,13 @@ struct TripsView: View {
           libraryStatus
           if !checkingScope { ForEach(found) { trip in tripLink(trip) } }
         }
+        if access.canRead {
+          Section {
+            Toggle("방문지 이름과 현지 시간 조회", isOn: $onlinePlaceLookup)
+          } footer: {
+            Text("켜면 여행을 열 때 방문지 좌표를 Apple에 보내 이름과 시간대를 확인해요. 조회 결과는 이 기기에 저장돼요.")
+          }
+        }
         if !model.trips.isEmpty {
           Section("샘플 여행") {
             ForEach(model.trips) { trip in tripLink(trip) }
@@ -50,9 +59,13 @@ struct TripsView: View {
         } else if let trip = (found + model.trips).first(where: { $0.id == id }) {
           TripStoryView(
             trip: display(trip), analyzingHighlights: analyzing?.tripID == id,
+            enablePlaceLookup: onlinePlaceLookup ? nil : { onlinePlaceLookup = true },
             edit: { editingTrip = EditorRoute(id: id) }
           )
           .task(id: trip.days) { await analyze(trip) }
+          .task(id: PlaceLookupRun(tripID: id, scan: scan, enabled: canLookUpPlaces)) {
+            await resolvePlaces(for: trip)
+          }
         }
       }
     }
@@ -97,10 +110,7 @@ struct TripsView: View {
         {
           path.removeAll()
         }
-        let previous = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0.days) })
-        let unchanged = Set(trips.filter { previous[$0.id] == $0.days }.map(\.id))
-        highlights = highlights.filter { unchanged.contains($0.key) }
-        found = trips
+        updateFoundTrips(trips)
         visiblePhotoIDs = result.visiblePhotoIDs
         pruneInaccessibleReferences()
         if let route = editingTrip,
@@ -258,6 +268,42 @@ struct TripsView: View {
     highlights[trip.id] = result
   }
 
+  private var canLookUpPlaces: Bool {
+    onlinePlaceLookup && scenePhase == .active && access.canRead && !scanning && !checkingScope
+  }
+
+  private func resolvePlaces(for trip: Trip) async {
+    guard trip.discovery != nil, canLookUpPlaces else { return }
+    let expectedAccess = access
+    let expectedScan = scan
+    let points = await index.unresolvedPlaces(for: trip.id)
+    var places: [StoryPoint: ResolvedPlace] = [:]
+    for (offset, point) in points.enumerated() {
+      do {
+        if offset > 0 { try await Task.sleep(for: .seconds(1)) }
+        guard !Task.isCancelled, canLookUpPlaces, expectedScan == scan,
+          expectedAccess == PhotoLibrary.access
+        else { return }
+        if let place = try await placeLookup.resolve(point) { places[point] = place }
+      } catch {
+        // Back off on service or network failure. Opening the trip again can retry missed stops.
+        break
+      }
+    }
+    guard !Task.isCancelled, canLookUpPlaces, expectedScan == scan,
+      let updated = try? await index.savePlaces(places, for: trip.id, access: expectedAccess),
+      !Task.isCancelled, canLookUpPlaces, expectedScan == scan
+    else { return }
+    updateFoundTrips(updated)
+  }
+
+  private func updateFoundTrips(_ updated: [Trip]) {
+    let previous = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0.days) })
+    let unchanged = Set(updated.filter { previous[$0.id] == $0.days }.map(\.id))
+    highlights = highlights.filter { unchanged.contains($0.key) }
+    found = updated
+  }
+
   private func loadEdits() {
     guard !editsLoaded, let saved = try? PhotoIndexStore.standard.loadStoryEdits() else { return }
     edits = saved
@@ -303,6 +349,12 @@ struct TripsView: View {
       }
       return edit
     }
+  }
+
+  private struct PlaceLookupRun: Equatable {
+    let tripID: Trip.ID
+    let scan: Int
+    let enabled: Bool
   }
 
   private struct AnalysisRun: Equatable {

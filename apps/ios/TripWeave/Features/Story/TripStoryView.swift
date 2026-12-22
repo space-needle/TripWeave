@@ -3,6 +3,7 @@ import SwiftUI
 struct TripStoryView: View {
   let trip: Trip
   let analyzingHighlights: Bool
+  let enablePlaceLookup: (() -> Void)?
   let edit: () -> Void
 
   @Environment(\.scenePhase) private var scenePhase
@@ -27,6 +28,19 @@ struct TripStoryView: View {
           .lineLimit(2)
           .padding(.horizontal)
           .accessibilityIdentifier("story-summary")
+      }
+      if trip.usesEstimatedTime == true {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("시간대를 확인하지 못한 사진은 기기 시간대로 표시돼요.")
+            .foregroundStyle(.secondary)
+          if let enablePlaceLookup {
+            Button("방문지 이름과 현지 시간 조회", action: enablePlaceLookup)
+            Text("조회할 때 방문지 좌표가 Apple에 전달돼요.")
+              .foregroundStyle(.secondary)
+          }
+        }
+        .font(.footnote)
+        .padding(.horizontal)
       }
       if analyzingHighlights {
         ProgressView("하이라이트 고르는 중")

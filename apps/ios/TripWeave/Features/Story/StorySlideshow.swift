@@ -73,6 +73,11 @@ struct StorySlideshow: View {
         } else if let day, stop != nil {
           Text(day.title).foregroundStyle(.secondary)
         }
+        if trip.usesEstimatedTime == true {
+          Text("시간대를 확인하지 못한 사진은 기기 시간대로 표시돼요.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal)

@@ -253,40 +253,120 @@ struct TripDiscovery {
     return trips
   }
 
+  // Rebuild the story from original capture instants after resolving its existing stop anchors.
+  // Discovery candidates and their IDs are still determined entirely from the local photo index.
+  func localize(_ trip: Trip, photos: [String: IndexedPhoto], places: [StoryPoint: ResolvedPlace])
+    -> Trip
+  {
+    var result = trip
+    result.usesEstimatedTime = true
+    let stops = trip.days.flatMap(\.stops)
+    guard stops.contains(where: { places[$0.point] != nil }) else { return result }
+
+    var placeByPhoto: [String: ResolvedPlace] = [:]
+    var captures: [Capture] = []
+    for stop in stops {
+      for photo in stop.photos {
+        guard let capture = photos[photo.id]?.capture else { return result }
+        captures.append(capture)
+        placeByPhoto[photo.id] = places[stop.point]
+      }
+    }
+    let story = makeTrip(
+      captures, confidence: trip.discovery?.confidence ?? .insufficientHistory,
+      formatters: StoryFormatters(calendar: calendar), places: placeByPhoto)
+    result.title = story.title
+    result.days = story.days
+    result.usesEstimatedTime = captures.contains { capture in
+      placeByPhoto[capture.id]?.timeZoneID.flatMap(TimeZone.init(identifier:)) == nil
+    }
+    return result
+  }
+
   private func makeTrip(
-    _ captures: [Capture], confidence: Confidence, formatters: StoryFormatters
+    _ captures: [Capture], confidence: Confidence, formatters: StoryFormatters,
+    places: [String: ResolvedPlace] = [:]
   ) -> Trip {
     let first = captures[0].timestamp
-    let title = "\(formatters.title.string(from: storyDay(first))) 여행 후보"
+    var localFormatters: [TimeZone: StoryFormatters] = [:]
+    var civilCalendar = calendar
+    civilCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let civilFormatters = places.isEmpty ? formatters : StoryFormatters(calendar: civilCalendar)
 
-    let grouped = Dictionary(grouping: captures) { storyDay($0.timestamp) }
-    let days = grouped.keys.sorted().map { date in
+    func zone(for capture: Capture) -> TimeZone {
+      places[capture.id]?.timeZoneID.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
+    }
+
+    func day(for capture: Capture) -> Date {
+      guard !places.isEmpty else { return storyDay(capture.timestamp) }
+      var local = calendar
+      local.timeZone = zone(for: capture)
+      let start = storyDay(capture.timestamp, in: local)
+      // A calendar date is shared by stops even when their local midnight instants differ.
+      return civilCalendar.date(from: local.dateComponents([.year, .month, .day], from: start))!
+    }
+
+    var groups: [(date: Date, captures: [Capture])] = []
+    for capture in captures {
+      let date = day(for: capture)
+      if groups.last?.date == date {
+        groups[groups.count - 1].captures.append(capture)
+      } else {
+        groups.append((date, [capture]))
+      }
+    }
+    let title = "\(civilFormatters.title.string(from: groups[0].date)) 여행 후보"
+    var usedDayIDs = Set<String>()
+    let days = groups.map { group in
       var stops: [StoryStop] = []
       var pending: [StoryPhoto] = []
       var anchor: StoryPoint?
-      var previous: Date?
-      let dayID = "day-\(Int(date.timeIntervalSinceReferenceDate))"
+      var name: String?
+      var previous: Capture?
+      let dateID = "day-\(Int(group.date.timeIntervalSinceReferenceDate))"
+      // A date can recur after crossing a time zone or the International Date Line.
+      let dayID = usedDayIDs.insert(dateID).inserted ? dateID : "\(dateID)-\(group.captures[0].id)"
 
       func finishStop() {
         guard let anchor, !pending.isEmpty else { return }
         let number = stops.count + 1
         stops.append(
           StoryStop(
-            id: "\(dayID)-stop-\(number)", name: "방문지 \(number)", point: anchor, photos: pending))
+            id: "\(dayID)-stop-\(number)", name: name ?? "방문지 \(number)", point: anchor,
+            photos: pending))
         pending = []
       }
 
-      for photo in grouped[date, default: []] {
+      for photo in group.captures {
         guard let point = photo.point else { continue }
+        let place = places[photo.id]
         if let current = anchor, let previous,
-          current.distance(to: point) > 150 || photo.timestamp.timeIntervalSince(previous) > 3600
+          current.distance(to: point) > 150
+            || photo.timestamp.timeIntervalSince(previous.timestamp) > 3600
+            || places[previous.id] != place
         {
           finishStop()
           anchor = nil
         }
-        anchor = anchor ?? point
-        previous = photo.timestamp
-        let time = formatters.clock.string(from: photo.timestamp)
+        if anchor == nil {
+          anchor = point
+          name = place?.name
+        }
+        previous = photo
+        let zone = zone(for: photo)
+        let clock: DateFormatter
+        if zone == calendar.timeZone {
+          clock = formatters.clock
+        } else if let cached = localFormatters[zone] {
+          clock = cached.clock
+        } else {
+          var local = calendar
+          local.timeZone = zone
+          let localFormatter = StoryFormatters(calendar: local)
+          localFormatters[zone] = localFormatter
+          clock = localFormatter.clock
+        }
+        let time = clock.string(from: photo.timestamp)
         pending.append(
           StoryPhoto(
             id: photo.id, caption: "촬영 사진 · \(time)",
@@ -294,17 +374,18 @@ struct TripDiscovery {
             revision: photo.revision))
       }
       finishStop()
-      return StoryDay(id: dayID, title: formatters.day.string(from: date), stops: stops)
+      return StoryDay(id: dayID, title: civilFormatters.day.string(from: group.date), stops: stops)
     }
     return Trip(
       id: UUID(), title: title, start: first, days: days,
       discovery: TripDiscoveryEvidence(confidence: confidence))
   }
 
-  private func storyDay(_ timestamp: Date) -> Date {
-    let day = calendar.startOfDay(for: timestamp)
-    if calendar.component(.hour, from: timestamp) >= 4 { return day }
-    return calendar.date(byAdding: .day, value: -1, to: day) ?? day
+  private func storyDay(_ timestamp: Date, in local: Calendar? = nil) -> Date {
+    let local = local ?? calendar
+    let day = local.startOfDay(for: timestamp)
+    if local.component(.hour, from: timestamp) >= 4 { return day }
+    return local.date(byAdding: .day, value: -1, to: day) ?? day
   }
 }
 
