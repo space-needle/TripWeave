@@ -202,3 +202,25 @@ private func checkEquivalentToFullDiscovery(_ index: PhotoIndex, calendar: Calen
   #expect(stops.flatMap(\.photos).map(\.time) == ["01:30", "03:30", "10:00"])
   #expect(story.days.map(\.title) == ["3월 8일", "3월 9일"])
 }
+
+@Test func existingTripsGainLocalizedDateAndStopDataWithoutChangingIdentity() throws {
+  var index = PhotoIndex()
+  let photos = records("trip", day: 25)
+  index.update(with: photos, removing: [], calendar: utc)
+  let originalID = try #require(index.trips.first?.id)
+  for dateIndex in index.trips[0].days.indices {
+    index.trips[0].days[dateIndex].calendarDate = nil
+  }
+
+  let rebuilt = index.update(with: [:], removing: [], calendar: utc)
+  #expect(rebuilt)
+  let trip = try #require(index.trips.first)
+  #expect(trip.id == originalID)
+  #expect(index.photos == photos)
+  let english = AppLanguage.english.story(trip)
+  #expect(english.title == "Possible Trip · Jan 26, 1970")
+  #expect(english.days.first?.title == "Jan 26")
+  let stop = try #require(english.days.first?.stops.first)
+  #expect(stop.name == "Stop 1")
+  #expect(stop.photos.first?.caption == "Photo · 10:00")
+}

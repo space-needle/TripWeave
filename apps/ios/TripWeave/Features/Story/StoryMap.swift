@@ -2,13 +2,15 @@ import MapKit
 import SwiftUI
 
 struct StoryMap: View {
-  let days: [StoryDay]
+  let trip: Trip
   let scene: StoryScene
+  let highlightsOnly: Bool
   var cameraRequest = 0
   var onSelect: ((StoryScene) -> Void)?
 
   @State private var position: MapCameraPosition = .automatic
 
+  private var days: [StoryDay] { trip.days }
   private var day: StoryDay? { days.first { $0.id == scene.dayID } }
   private var selectedStop: StoryStop? { day?.stops.first { $0.id == scene.stopID } }
 
@@ -24,14 +26,19 @@ struct StoryMap: View {
           Annotation(stop.name, coordinate: stop.point.coordinate) {
             pin(
               "\(index + 1)", label: stop.name, active: scene.stopID == stop.id,
-              destination: .stop(day: day.id, stop: stop.id))
+              photo: trip.markerPhoto(in: stop.photos, highlightsOnly: highlightsOnly),
+              destination: .stop(day: day.id, stop: stop.id), id: "stop-marker-\(stop.id)")
           }
         }
       } else {
         ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
           if let first = day.stops.first {
             Annotation(day.title, coordinate: first.point.coordinate) {
-              pin("D\(index + 1)", label: day.title, destination: .day(day.id))
+              pin(
+                "\(index + 1)", label: day.title,
+                photo: trip.markerPhoto(
+                  in: day.stops.flatMap(\.photos), highlightsOnly: highlightsOnly),
+                destination: .day(day.id), id: "day-marker-\(day.id)")
             }
           }
         }
@@ -53,25 +60,46 @@ struct StoryMap: View {
   }
 
   @ViewBuilder
-  private func pin(_ text: String, label: String, active: Bool = false, destination: StoryScene)
-    -> some View
-  {
-    let badge = Text(text)
-      .font(.caption.bold())
-      .foregroundStyle(.white)
-      .frame(minWidth: 44, minHeight: 44)
-      .background(active ? Color.indigo : Color.teal, in: .circle)
-      .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+  private func pin(
+    _ number: String, label: String, active: Bool = false, photo: StoryPhoto?,
+    destination: StoryScene, id: String
+  ) -> some View {
+    let color = active ? Color.indigo : Color.teal
+    let thumbnail = ZStack {
+      color
+      if let photo {
+        StoryPhotoImage(photo: photo, size: 168, showsPlaceholder: false)
+          .id(photo.id)
+      }
+    }
+    .frame(width: 52, height: 52)
+    .clipShape(.circle)
+    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+    .padding(2)
+    .background(color, in: .circle)
+    .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+    .overlay(alignment: .bottomTrailing) {
+      Text(number)
+        .font(.caption2.bold().monospacedDigit())
+        .foregroundStyle(.white)
+        .padding(4)
+        .background(color, in: .circle)
+        .overlay(Circle().strokeBorder(.white, lineWidth: 1))
+    }
+    .accessibilityHidden(true)
+
     if let onSelect {
       Button {
         onSelect(destination)
       } label: {
-        badge
+        thumbnail
       }
       .buttonStyle(.plain)
       .accessibilityLabel(label)
+      .accessibilityIdentifier(id)
+      .accessibilityAddTraits(active ? .isSelected : [])
     } else {
-      badge.accessibilityLabel(label)
+      thumbnail.accessibilityHidden(false).accessibilityLabel(label)
     }
   }
 
@@ -85,7 +113,7 @@ struct StoryMap: View {
     }
     guard !bounds.isNull else { return }
     position = .rect(
-      bounds.insetBy(dx: -max(7_000, bounds.width * 0.2), dy: -max(7_000, bounds.height * 0.2)))
+      bounds.insetBy(dx: -max(7_000, bounds.width * 0.25), dy: -max(7_000, bounds.height * 0.25)))
   }
 }
 

@@ -1,0 +1,22 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "NSPhotoLibraryUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TripWeave uses photo times and locations to find trips on this iPhone. Photos stay on this device."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "촬영 시간과 위치로 이 iPhone에서 여행 후보를 찾습니다. 사진은 업로드되지 않습니다."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

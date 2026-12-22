@@ -31,7 +31,7 @@ struct PhotoIndex: Codable, Sendable {
     with replacements: [String: IndexedPhoto], removing removed: Set<String>, calendar: Calendar
   ) -> Bool {
     let zone = calendar.timeZone.identifier
-    let rebuildAll = timeZone != zone
+    let rebuildAll = timeZone != zone || trips.contains { $0.days.first?.calendarDate == nil }
     if timeZone == nil && photos.isEmpty {
       photos = replacements
       trips = TripDiscovery(calendar: calendar).discover(photos.values.compactMap(\.capture))

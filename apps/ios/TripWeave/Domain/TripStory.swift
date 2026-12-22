@@ -15,7 +15,7 @@ struct ResolvedPlace: Equatable, Codable, Sendable {
 
 struct StoryPhoto: Identifiable, Equatable, Codable, Sendable {
   let id: String
-  let caption: String
+  var caption: String
   let time: String
   var highlight = true
   var source = Source.bundle
@@ -28,15 +28,17 @@ struct StoryPhoto: Identifiable, Equatable, Codable, Sendable {
 
 struct StoryStop: Identifiable, Equatable, Codable, Sendable {
   let id: String
-  let name: String
+  var name: String
   let point: StoryPoint
   var photos: [StoryPhoto]
+  var fallbackNumber: Int?
 }
 
 struct StoryDay: Identifiable, Equatable, Codable, Sendable {
   let id: String
-  let title: String
+  var title: String
   var stops: [StoryStop]
+  var calendarDate: Date?
 }
 
 enum StoryScene: Equatable, Codable, Sendable {
@@ -71,6 +73,12 @@ enum StoryScene: Equatable, Codable, Sendable {
 }
 
 extension Trip {
+  func markerPhoto(in photos: [StoryPhoto], highlightsOnly: Bool) -> StoryPhoto? {
+    let visible = photos.lazy.filter { !$0.isExcluded && (!highlightsOnly || $0.highlight) }
+    return visible.first { $0.id == coverPhotoID }
+      ?? visible.first(where: \.highlight) ?? visible.first
+  }
+
   var photoIDs: Set<String> {
     Set(days.flatMap { $0.stops.flatMap { $0.photos.map(\.id) } })
   }

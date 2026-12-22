@@ -333,7 +333,7 @@ struct TripDiscovery {
         stops.append(
           StoryStop(
             id: "\(dayID)-stop-\(number)", name: name ?? "방문지 \(number)", point: anchor,
-            photos: pending))
+            photos: pending, fallbackNumber: name == nil ? number : nil))
         pending = []
       }
 
@@ -374,7 +374,14 @@ struct TripDiscovery {
             revision: photo.revision))
       }
       finishStop()
-      return StoryDay(id: dayID, title: civilFormatters.day.string(from: group.date), stops: stops)
+      let nominalDate =
+        places.isEmpty
+        ? civilCalendar.date(
+          from: calendar.dateComponents([.year, .month, .day], from: group.date))
+        : group.date
+      return StoryDay(
+        id: dayID, title: civilFormatters.day.string(from: group.date), stops: stops,
+        calendarDate: nominalDate)
     }
     return Trip(
       id: UUID(), title: title, start: first, days: days,

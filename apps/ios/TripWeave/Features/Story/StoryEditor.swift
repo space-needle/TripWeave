@@ -9,6 +9,7 @@ struct StoryEditor: View {
   @Environment(\.dismiss) private var dismiss
   @State private var draft: StoryEdit
   @State private var failure = false
+  @State private var editMode = EditMode.inactive
 
   init(
     trip: Trip, edit: StoryEdit, highlights: StoryHighlights?, related: [StoryEdit],
@@ -38,7 +39,10 @@ struct StoryEditor: View {
         if !related.isEmpty {
           Section {
             ForEach(Array(related.enumerated()), id: \.offset) { index, edit in
-              Button(edit.title.isEmpty ? "이전 편집 \(index + 1) 가져오기" : "\(edit.title) 편집 가져오기") {
+              let title: LocalizedStringKey =
+                edit.title.isEmpty
+                ? "이전 편집 \(index + 1) 가져오기" : "\(edit.title) 편집 가져오기"
+              Button(title) {
                 var imported = edit
                 imported.keepOnly(trip.photoIDs)
                 draft = imported
@@ -74,10 +78,16 @@ struct StoryEditor: View {
           Button("취소") { dismiss() }
         }
         ToolbarItemGroup(placement: .confirmationAction) {
-          EditButton().accessibilityLabel("사진 순서 편집")
+          let title: LocalizedStringKey = editMode.isEditing ? "완료" : "순서 변경"
+          let label: LocalizedStringKey = editMode.isEditing ? "완료" : "사진 순서 편집"
+          Button(title) {
+            withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+          }
+          .accessibilityLabel(label)
           Button("저장") { saveDraft() }.accessibilityIdentifier("save-story-edit")
         }
       }
+      .environment(\.editMode, $editMode)
       .alert("편집을 저장할 수 없어요", isPresented: $failure) {
         Button("확인", role: .cancel) {}
       } message: {
@@ -124,7 +134,9 @@ struct StoryEditor: View {
     }
   }
 
-  private func status(for photo: StoryPhoto, choice: StoryEdit.Choice, automatic: Bool) -> String {
+  private func status(for photo: StoryPhoto, choice: StoryEdit.Choice, automatic: Bool)
+    -> LocalizedStringKey
+  {
     if draft.coverID == photo.id { return "표지 · 하이라이트" }
     switch choice {
     case .include: return "하이라이트 · 직접 선택"

@@ -6,6 +6,8 @@ struct TripStoryView: View {
   let enablePlaceLookup: (() -> Void)?
   let edit: () -> Void
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var selection = StoryScene.overview
@@ -20,85 +22,12 @@ struct TripStoryView: View {
   private var day: StoryDay? { trip.days.first { $0.id == selection.dayID } }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if let summary = trip.summary {
-        Text(summary)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(2)
-          .padding(.horizontal)
-          .accessibilityIdentifier("story-summary")
+    Group {
+      if verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize {
+        ScrollView { storyContent(mapHeight: 300) }
+      } else {
+        storyContent(mapHeight: nil)
       }
-      if trip.usesEstimatedTime == true {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("시간대를 확인하지 못한 사진은 기기 시간대로 표시돼요.")
-            .foregroundStyle(.secondary)
-          if let enablePlaceLookup {
-            Button("방문지 이름과 현지 시간 조회", action: enablePlaceLookup)
-            Text("조회할 때 방문지 좌표가 Apple에 전달돼요.")
-              .foregroundStyle(.secondary)
-          }
-        }
-        .font(.footnote)
-        .padding(.horizontal)
-      }
-      if analyzingHighlights {
-        ProgressView("하이라이트 고르는 중")
-          .font(.footnote)
-          .padding(.horizontal)
-      }
-      ScrollView(.horizontal) {
-        HStack {
-          dayButton("전체", scene: .overview)
-          ForEach(trip.days) { day in dayButton(day.title, scene: .day(day.id)) }
-        }
-        .padding(.horizontal)
-      }
-      .scrollIndicators(.hidden)
-      StoryMap(days: trip.days, scene: selection, cameraRequest: cameraRequest) { choose($0) }
-        .clipShape(.rect(cornerRadius: 16))
-        .padding(.horizontal)
-        .frame(minHeight: 180, maxHeight: .infinity)
-
-      Picker("사진 범위", selection: $highlightsOnly) {
-        Text("하이라이트").tag(true)
-        Text("전체 사진").tag(false)
-      }
-      .pickerStyle(.segmented)
-      .padding(.horizontal)
-      .onChange(of: highlightsOnly) {
-        if let photoID = selection.photoID,
-          !galleryPhotos.contains(where: { $0.photoID == photoID }),
-          let dayID = selection.dayID, let stopID = selection.stopID
-        {
-          selection = .stop(day: dayID, stop: stopID)
-        }
-      }
-
-      gallery
-
-      HStack {
-        Button {
-          mapPlaying.toggle()
-          if mapPlaying { advanceMap() }
-        } label: {
-          Label(mapPlaying ? "일시정지" : "지도 재생", systemImage: mapPlaying ? "pause" : "play")
-        }
-        .buttonStyle(.bordered)
-        .disabled(photos.isEmpty)
-
-        Spacer()
-        Button {
-          mapPlaying = false
-          playback = Playback(trip: trip, initial: selection, highlightsOnly: highlightsOnly)
-        } label: {
-          Label("슬라이드쇼", systemImage: "play.rectangle")
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.teal)
-        .disabled(scenes.isEmpty)
-      }
-      .padding([.horizontal, .bottom])
     }
     .navigationTitle(trip.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -119,7 +48,7 @@ struct TripStoryView: View {
     ) { session in
       StorySlideshow(
         trip: session.trip, scenes: session.trip.scenes(highlightsOnly: session.highlightsOnly),
-        startingAt: session.initial, autoplay: !reduceMotion
+        startingAt: session.initial, autoplay: !reduceMotion, highlightsOnly: session.highlightsOnly
       ) { scene in
         completedScene = CompletedScene(scene: scene, source: session.trip)
       }
@@ -145,70 +74,187 @@ struct TripStoryView: View {
     .onChange(of: scenePhase) { if scenePhase != .active { mapPlaying = false } }
   }
 
+  private func storyContent(mapHeight: CGFloat?) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if let summary = trip.summary {
+        Text(summary)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+          .padding(.horizontal, 12)
+          .accessibilityIdentifier("story-summary")
+      }
+      if trip.usesEstimatedTime == true {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("시간대를 확인하지 못한 사진은 기기 시간대로 표시돼요.")
+            .foregroundStyle(.secondary)
+          if let enablePlaceLookup {
+            Button("방문지 이름과 현지 시간 조회", action: enablePlaceLookup)
+            Text("조회할 때 방문지 좌표가 Apple에 전달돼요.")
+              .foregroundStyle(.secondary)
+          }
+        }
+        .font(.footnote)
+        .padding(.horizontal, 12)
+      }
+      if analyzingHighlights {
+        ProgressView("하이라이트 고르는 중")
+          .font(.footnote)
+          .padding(.horizontal, 12)
+      }
+      ScrollView(.horizontal) {
+        HStack(spacing: 6) {
+          dayButton(Text("전체"), scene: .overview)
+          ForEach(trip.days) { day in dayButton(Text(verbatim: day.title), scene: .day(day.id)) }
+        }
+        .padding(.horizontal, 12)
+      }
+      .scrollIndicators(.hidden)
+      .fixedSize(horizontal: false, vertical: true)
+
+      StoryMap(
+        trip: trip, scene: selection, highlightsOnly: highlightsOnly, cameraRequest: cameraRequest
+      ) { choose($0) }
+      .frame(maxWidth: .infinity)
+      .frame(minHeight: 180, maxHeight: .infinity)
+      .frame(height: mapHeight)
+      .accessibilityIdentifier("story-map")
+
+      VStack(alignment: .leading, spacing: 4) {
+        gallery
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 8) {
+            photoFilter
+            playbackControls
+          }
+          VStack(alignment: .trailing, spacing: 4) {
+            photoFilter
+            playbackControls
+          }
+        }
+        .padding(.horizontal, 12)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var photoFilter: some View {
+    Picker("사진 범위", selection: $highlightsOnly) {
+      Text("하이라이트").tag(true)
+      Text("전체 사진").tag(false)
+    }
+    .pickerStyle(.segmented)
+    .frame(minWidth: 180)
+    .onChange(of: highlightsOnly) {
+      if let photoID = selection.photoID,
+        !galleryPhotos.contains(where: { $0.photoID == photoID }),
+        let dayID = selection.dayID, let stopID = selection.stopID
+      {
+        selection = .stop(day: dayID, stop: stopID)
+      }
+    }
+  }
+
+  private var playbackControls: some View {
+    HStack(spacing: 6) {
+      Button {
+        mapPlaying.toggle()
+        if mapPlaying { advanceMap() }
+      } label: {
+        let title: LocalizedStringKey = mapPlaying ? "일시정지" : "지도 재생"
+        Label(title, systemImage: mapPlaying ? "pause" : "play")
+          .labelStyle(.iconOnly)
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(Color.teal)
+      .disabled(photos.isEmpty)
+
+      Button {
+        mapPlaying = false
+        playback = Playback(trip: trip, initial: selection, highlightsOnly: highlightsOnly)
+      } label: {
+        Label("슬라이드쇼", systemImage: "play.rectangle")
+          .labelStyle(.iconOnly)
+          .frame(minWidth: 44, minHeight: 44)
+          .foregroundStyle(.white)
+          .background(.teal, in: .rect(cornerRadius: 10))
+      }
+      .buttonStyle(.plain)
+      .disabled(scenes.isEmpty)
+    }
+    .fixedSize()
+  }
+
   private var gallery: some View {
     VStack(alignment: .leading, spacing: 4) {
       if let day, !day.stops.isEmpty {
         ScrollView(.horizontal) {
-          HStack {
+          HStack(spacing: 6) {
             ForEach(day.stops) { stop in
               Button(stop.name) { choose(.stop(day: day.id, stop: stop.id)) }
                 .buttonStyle(.bordered)
                 .tint(selection.stopID == stop.id ? .teal : .secondary)
             }
           }
-          .padding(.horizontal)
+          .padding(.horizontal, 12)
         }
         .scrollIndicators(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
       }
-      ScrollViewReader { proxy in
-        ScrollView(.horizontal) {
-          LazyHStack(spacing: 10) {
-            ForEach(visiblePhotos, id: \.photoID) { scene in
-              if let photo = trip.photo(in: scene) {
-                Button {
-                  choose(scene)
-                } label: {
-                  StoryPhotoImage(photo: photo)
-                    .frame(width: 96, height: 64)
-                    .clipShape(.rect(cornerRadius: 8))
-                    .overlay {
-                      RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(selection == scene ? Color.teal : .clear, lineWidth: 3)
-                    }
+      if !visiblePhotos.isEmpty {
+        ScrollViewReader { proxy in
+          ScrollView(.horizontal) {
+            LazyHStack(spacing: 6) {
+              ForEach(visiblePhotos, id: \.photoID) { scene in
+                if let photo = trip.photo(in: scene) {
+                  Button {
+                    choose(scene)
+                  } label: {
+                    StoryPhotoImage(photo: photo)
+                      .frame(width: 96, height: 60)
+                      .clipShape(.rect(cornerRadius: 8))
+                      .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                          .strokeBorder(selection == scene ? Color.teal : .clear, lineWidth: 3)
+                      }
+                  }
+                  .buttonStyle(.plain)
+                  .accessibilityLabel(photo.caption)
+                  .accessibilityIdentifier(
+                    photo.source == .bundle ? "photo-\(photo.id)" : "library-photo"
+                  )
+                  .id(photo.id)
+                  .accessibilityAddTraits(selection == scene ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(photo.caption)
-                .accessibilityIdentifier(
-                  photo.source == .bundle ? "photo-\(photo.id)" : "library-photo"
-                )
-                .id(photo.id)
-                .accessibilityAddTraits(selection == scene ? .isSelected : [])
               }
             }
+            .padding(.horizontal, 12)
           }
-          .padding(.horizontal)
+          .scrollIndicators(.hidden)
+          .frame(height: 60)
+          .onChange(of: selection, initial: true) {
+            if let photoID = selection.photoID { proxy.scrollTo(photoID, anchor: .center) }
+          }
         }
-        .scrollIndicators(.hidden)
-        .onChange(of: selection, initial: true) {
-          if let photoID = selection.photoID { proxy.scrollTo(photoID, anchor: .center) }
-        }
-      }
-      if visiblePhotos.isEmpty {
-        Text(highlightsOnly ? "표시할 하이라이트가 없어요." : "표시할 사진이 없어요.")
+      } else {
+        let message: LocalizedStringKey = highlightsOnly ? "표시할 하이라이트가 없어요." : "표시할 사진이 없어요."
+        Text(message)
           .font(.footnote)
           .foregroundStyle(.secondary)
-          .padding(.horizontal)
+          .padding(.horizontal, 12)
       }
       if let photo = trip.photo(in: selection) {
         Text(photo.source == .photoLibrary ? photo.caption : "\(photo.time) · \(photo.caption)")
           .font(.footnote)
-          .padding(.horizontal)
+          .padding(.horizontal, 12)
           .accessibilityIdentifier("selected-photo-caption")
         if photo.isExcluded {
           Text("스토리에서 제외됨 · 편집에서 복구 가능")
             .font(.caption)
             .foregroundStyle(.secondary)
-            .padding(.horizontal)
+            .padding(.horizontal, 12)
         }
       }
     }
@@ -225,12 +271,16 @@ struct TripStoryView: View {
     }
   }
 
-  private func dayButton(_ title: String, scene: StoryScene) -> some View {
-    Button(title) { choose(scene) }
-      .buttonStyle(.bordered)
-      .tint(selection.dayID == scene.dayID ? .teal : .secondary)
-      .accessibilityIdentifier("select-\(scene.dayID ?? "overview")")
-      .accessibilityAddTraits(selection.dayID == scene.dayID ? .isSelected : [])
+  private func dayButton(_ title: Text, scene: StoryScene) -> some View {
+    Button {
+      choose(scene)
+    } label: {
+      title
+    }
+    .buttonStyle(.bordered)
+    .tint(selection.dayID == scene.dayID ? .teal : .secondary)
+    .accessibilityIdentifier("select-\(scene.dayID ?? "overview")")
+    .accessibilityAddTraits(selection.dayID == scene.dayID ? .isSelected : [])
   }
 
   private func choose(_ scene: StoryScene) {

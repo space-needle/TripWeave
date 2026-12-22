@@ -35,3 +35,16 @@ import Testing
   #expect(trip.scenes(highlightsOnly: true).allSatisfy { $0.dayID == nil || $0.dayID == day.id })
   #expect(trip.scenes(highlightsOnly: false).contains(.day("excluded")))
 }
+
+@Test func markerPhotosUseTheCoverAndRespectPhotoVisibility() throws {
+  var trip = try #require(SampleTripStore().trips().first)
+  let photos = try #require(trip.days.first?.stops.first?.photos)
+  trip.coverPhotoID = "basalt"
+  #expect(trip.markerPhoto(in: photos, highlightsOnly: false)?.id == "basalt")
+  #expect(trip.markerPhoto(in: photos, highlightsOnly: true)?.id == "beach")
+
+  let edited = trip.applying(StoryEdit(choices: ["basalt": .exclude]), highlights: nil)
+  let visible = try #require(edited.days.first?.stops.first?.photos)
+  #expect(trip.markerPhoto(in: visible, highlightsOnly: false)?.id == "beach")
+  #expect(trip.markerPhoto(in: Array(visible.dropFirst()), highlightsOnly: false) == nil)
+}

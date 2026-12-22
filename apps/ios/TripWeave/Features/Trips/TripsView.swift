@@ -11,6 +11,7 @@ struct TripsModel {
 struct TripsView: View {
   let model: TripsModel
   let placeLookup: any PlaceLookup
+  @Binding var language: AppLanguage
 
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.openURL) private var openURL
@@ -53,6 +54,21 @@ struct TripsView: View {
         }
       }
       .navigationTitle("TripWeave")
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            Picker("언어", selection: $language) {
+              ForEach(AppLanguage.allCases, id: \.self) { option in
+                Text(verbatim: option.name).tag(option)
+              }
+            }
+            .pickerStyle(.inline)
+          } label: {
+            Label("언어", systemImage: "globe")
+          }
+          .accessibilityIdentifier("app-language")
+        }
+      }
       .navigationDestination(for: Trip.ID.self) { id in
         if checkingScope && found.contains(where: { $0.id == id }) {
           ProgressView("사진 접근 범위 확인 중")
@@ -72,7 +88,8 @@ struct TripsView: View {
     .sheet(item: $editingTrip) { route in
       if !checkingScope, let trip = (found + model.trips).first(where: { $0.id == route.id }) {
         StoryEditor(
-          trip: trip, edit: edits[trip.id] ?? StoryEdit(), highlights: autoHighlights(for: trip),
+          trip: language.story(trip), edit: edits[trip.id] ?? StoryEdit(),
+          highlights: autoHighlights(for: trip),
           related: relatedEdits(for: trip)
         ) { draft in
           try save(draft, for: trip.id)
@@ -174,12 +191,13 @@ struct TripsView: View {
           Text("사진 변경 사항을 확인하지 못했어요. 다시 시도해 주세요.")
             .foregroundStyle(.secondary)
         }
-        Button(scanFailed ? "다시 시도" : "사진 변경 확인") { refresh(access, reconcile: true) }
+        let title: LocalizedStringKey = scanFailed ? "다시 시도" : "사진 변경 확인"
+        Button(title) { refresh(access, reconcile: true) }
       }
     }
   }
 
-  private func settingsButton(_ title: String) -> some View {
+  private func settingsButton(_ title: LocalizedStringKey) -> some View {
     Button(title) {
       if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
@@ -214,7 +232,7 @@ struct TripsView: View {
             || (selection?.selected.contains($0.id) ?? $0.highlight))
       }
       ?? candidates.first { edit?.choices[$0.id] != .exclude }
-    let title = edit.flatMap { $0.title.isEmpty ? nil : $0.title } ?? base.title
+    let title = edit.flatMap { $0.title.isEmpty ? nil : $0.title } ?? language.title(for: base)
     return NavigationLink(value: base.id) {
       VStack(alignment: .leading, spacing: 8) {
         if let photo {
@@ -229,7 +247,9 @@ struct TripsView: View {
         }
         Text(title).font(.title3.bold())
         if let first = base.days.first, let last = base.days.last {
-          Text(first.title == last.title ? first.title : "\(first.title) – \(last.title)")
+          let firstTitle = language.dayTitle(first)
+          let lastTitle = language.dayTitle(last)
+          Text(firstTitle == lastTitle ? firstTitle : "\(firstTitle) – \(lastTitle)")
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
@@ -253,7 +273,7 @@ struct TripsView: View {
   }
 
   private func display(_ trip: Trip) -> Trip {
-    trip.applying(edits[trip.id], highlights: autoHighlights(for: trip))
+    language.story(trip).applying(edits[trip.id], highlights: autoHighlights(for: trip))
   }
 
   private func analyze(_ trip: Trip) async {

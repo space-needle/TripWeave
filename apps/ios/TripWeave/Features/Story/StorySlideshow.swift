@@ -3,6 +3,7 @@ import SwiftUI
 struct StorySlideshow: View {
   let trip: Trip
   let scenes: [StoryScene]
+  let highlightsOnly: Bool
   let onExit: (StoryScene) -> Void
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scenePhase
@@ -11,10 +12,12 @@ struct StorySlideshow: View {
 
   init(
     trip: Trip, scenes: [StoryScene], startingAt current: StoryScene, autoplay: Bool,
+    highlightsOnly: Bool,
     onExit: @escaping (StoryScene) -> Void
   ) {
     self.trip = trip
     self.scenes = scenes
+    self.highlightsOnly = highlightsOnly
     self.onExit = onExit
     self._index = State(
       initialValue: scenes.firstIndex(of: current)
@@ -50,7 +53,7 @@ struct StorySlideshow: View {
             .id(photo.id)
             .accessibilityLabel(photo.caption)
         } else {
-          StoryMap(days: trip.days, scene: current)
+          StoryMap(trip: trip, scene: current, highlightsOnly: highlightsOnly)
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -105,7 +108,9 @@ struct StorySlideshow: View {
     index = (index + offset + scenes.count) % scenes.count
   }
 
-  private func control(_ label: String, icon: String, action: @escaping () -> Void) -> some View {
+  private func control(_ label: LocalizedStringKey, icon: String, action: @escaping () -> Void)
+    -> some View
+  {
     Button(action: action) {
       Label(label, systemImage: icon)
         .labelStyle(.iconOnly)

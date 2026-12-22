@@ -4,6 +4,7 @@ struct StoryPhotoImage: View {
   let photo: StoryPhoto
   var size: CGFloat = 350
   var fit = false
+  var showsPlaceholder = true
 
   @State private var image: UIImage?
 
@@ -14,7 +15,7 @@ struct StoryPhotoImage: View {
       } else if let image {
         rendered(Image(uiImage: image))
           .accessibilityIdentifier("local-photo-preview")
-      } else {
+      } else if showsPlaceholder {
         Image(systemName: "photo")
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .foregroundStyle(.secondary)

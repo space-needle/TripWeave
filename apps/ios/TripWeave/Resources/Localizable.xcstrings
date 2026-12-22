@@ -1,0 +1,806 @@
+{
+  "sourceLanguage": "ko",
+  "strings": {
+    "%@ 설정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options for %@"
+          }
+        }
+      }
+    },
+    "%@ 여행 후보": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible Trip · %@"
+          }
+        }
+      }
+    },
+    "%@ 편집 가져오기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Edits from %@"
+          }
+        }
+      }
+    },
+    "5월 12일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May 12"
+          }
+        }
+      }
+    },
+    "5월 13일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May 13"
+          }
+        }
+      }
+    },
+    "가져온 편집을 확인한 뒤 저장하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the imported edits before saving."
+          }
+        }
+      }
+    },
+    "금오름": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geum Oreum"
+          }
+        }
+      }
+    },
+    "금오름의 늦은 오후": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Late afternoon at Geum Oreum"
+          }
+        }
+      }
+    },
+    "기기에서 사진을 불러올 수 없음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo unavailable on this device"
+          }
+        }
+      }
+    },
+    "다시 시도": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        }
+      }
+    },
+    "다음 장면": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Scene"
+          }
+        }
+      }
+    },
+    "따라가기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Story"
+          }
+        }
+      }
+    },
+    "방문지 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop %lld"
+          }
+        }
+      }
+    },
+    "방문지 이름과 현지 시간 조회": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look up place names and local time"
+          }
+        }
+      }
+    },
+    "비슷한 사진": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Similar Photo"
+          }
+        }
+      }
+    },
+    "사진 범위": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo Filter"
+          }
+        }
+      }
+    },
+    "사진 변경 사항을 확인하지 못했어요. 다시 시도해 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t check for photo changes. Try again."
+          }
+        }
+      }
+    },
+    "사진 변경 확인": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Photo Changes"
+          }
+        }
+      }
+    },
+    "사진 순서 편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder Photos"
+          }
+        }
+      }
+    },
+    "사진 접근 범위 확인 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking photo access"
+          }
+        }
+      }
+    },
+    "사진 접근 설정": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo Access Settings"
+          }
+        }
+      }
+    },
+    "사진 접근 허용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Photo Access"
+          }
+        }
+      }
+    },
+    "사진에서 찾은 여행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trips from Photos"
+          }
+        }
+      }
+    },
+    "사진이 겹치는 이전 여행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Trips with Matching Photos"
+          }
+        }
+      }
+    },
+    "샘플 여행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample Trip"
+          }
+        }
+      }
+    },
+    "생활권 정보가 부족한 후보": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible trip with limited location history"
+          }
+        }
+      }
+    },
+    "선택한 사진만 분석해요. 설정에서 접근할 사진을 바꿀 수 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TripWeave scans only the photos you select. You can change your selection in Settings."
+          }
+        }
+      }
+    },
+    "설정 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "성산의 첫 햇살": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First light at Seongsan"
+          }
+        }
+      }
+    },
+    "성산일출봉": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seongsan Ilchulbong"
+          }
+        }
+      }
+    },
+    "순서 변경": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder"
+          }
+        }
+      }
+    },
+    "스토리 편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Story"
+          }
+        }
+      }
+    },
+    "스토리에서 제외": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclude from Story"
+          }
+        }
+      }
+    },
+    "스토리에서 제외됨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded from Story"
+          }
+        }
+      }
+    },
+    "스토리에서 제외됨 · 편집에서 복구 가능": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluded from the story. Restore it in Edit."
+          }
+        }
+      }
+    },
+    "슬라이드쇼": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slideshow"
+          }
+        }
+      }
+    },
+    "시간대를 확인하지 못한 사진은 기기 시간대로 표시돼요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos with an unknown time zone show device time."
+          }
+        }
+      }
+    },
+    "아직 여행 후보를 찾지 못했어요. 촬영 시간과 위치가 기록된 사진이 필요해요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trips found yet. TripWeave needs photos with capture times and locations."
+          }
+        }
+      }
+    },
+    "언어": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "여행 사진 %lld장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trip photos"
+          }
+        }
+      }
+    },
+    "여행 설명": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip Description"
+          }
+        }
+      }
+    },
+    "여행 정보": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip Details"
+          }
+        }
+      }
+    },
+    "여행 제목": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trip Title"
+          }
+        }
+      }
+    },
+    "여행을 찾으려면 설정에서 사진 접근을 허용해 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow photo access in Settings to find trips."
+          }
+        }
+      }
+    },
+    "완료": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "이 기기에서는 사진 보관함에 접근할 수 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo library is unavailable on this device."
+          }
+        }
+      }
+    },
+    "이전 장면": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous Scene"
+          }
+        }
+      }
+    },
+    "이전 편집 %lld 가져오기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Previous Edit %lld"
+          }
+        }
+      }
+    },
+    "일시정지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "자동 선별": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Automatically"
+          }
+        }
+      }
+    },
+    "자동 표지로 되돌리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Automatic Cover"
+          }
+        }
+      }
+    },
+    "잠시 후 다시 시도해 주세요. 편집 내용은 이 화면에 남아 있어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again in a moment. Your edits are still on this screen."
+          }
+        }
+      }
+    },
+    "재생": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
+    "저장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "전체": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overview"
+          }
+        }
+      }
+    },
+    "전체 사진": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Photos"
+          }
+        }
+      }
+    },
+    "제주에서 보낸 이틀": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two Days in Jeju"
+          }
+        }
+      }
+    },
+    "조회할 때 방문지 좌표가 Apple에 전달돼요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lookup sends stop coordinates to Apple."
+          }
+        }
+      }
+    },
+    "지도 재생": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play Map"
+          }
+        }
+      }
+    },
+    "지도로 돌아가기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Map"
+          }
+        }
+      }
+    },
+    "촬영 사진 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo · %@"
+          }
+        }
+      }
+    },
+    "촬영 시간과 위치로 여행 찾는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding trips from photo times and locations"
+          }
+        }
+      }
+    },
+    "촬영 시간과 위치를 기기에서 분석해 여행을 찾아요. 사진은 업로드되지 않아요. 지도는 Apple 지도를 사용해요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TripWeave finds trips on this device using photo times and locations. Photos stay on this device. The map uses Apple Maps."
+          }
+        }
+      }
+    },
+    "취소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "켜면 여행을 열 때 방문지 좌표를 Apple에 보내 이름과 시간대를 확인해요. 조회 결과는 이 기기에 저장돼요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When enabled, opening a trip sends stop coordinates to Apple to look up names and time zones. Results are stored on this device."
+          }
+        }
+      }
+    },
+    "파도가 스치는 검은 바위": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waves brushing the black rocks"
+          }
+        }
+      }
+    },
+    "편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "편집을 저장할 수 없어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t Save Edits"
+          }
+        }
+      }
+    },
+    "표시할 사진이 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No photos to show."
+          }
+        }
+      }
+    },
+    "표시할 하이라이트가 없어요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No highlights to show."
+          }
+        }
+      }
+    },
+    "표지 · 하이라이트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover · Highlight"
+          }
+        }
+      }
+    },
+    "표지로 사용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use as Cover"
+          }
+        }
+      }
+    },
+    "하이라이트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlights"
+          }
+        }
+      }
+    },
+    "하이라이트 · 자동 선별": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight · Selected Automatically"
+          }
+        }
+      }
+    },
+    "하이라이트 · 직접 선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight · Selected Manually"
+          }
+        }
+      }
+    },
+    "하이라이트 고르는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecting highlights"
+          }
+        }
+      }
+    },
+    "하이라이트에 포함": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include in Highlights"
+          }
+        }
+      }
+    },
+    "협재의 에메랄드빛 바다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emerald waters at Hyeopjae"
+          }
+        }
+      }
+    },
+    "협재해변": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hyeopjae Beach"
+          }
+        }
+      }
+    },
+    "확인": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
